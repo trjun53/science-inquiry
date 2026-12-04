@@ -138,7 +138,10 @@ const field = (label, path, opts = {}) => {
 };
 
 /* ───────── 렌더링 ───────── */
-function render() {
+// 같은 단계를 다시 그릴 때(문장 만들기, 항목 추가·삭제 등)는 보던 위치를 유지하고, 단계가 바뀔 때만 맨 위로
+let renderedStep = null;
+function render(opts = {}) {
+  const keep = !opts.top && renderedStep === state.step ? window.scrollY : null;
   renderHeader();
   renderStepper();
   const view = $('#view');
@@ -150,7 +153,8 @@ function render() {
   renderChat();
   renderNav();
   afterRender(step);
-  window.scrollTo({ top: 0 });
+  renderedStep = state.step;
+  window.scrollTo({ top: keep === null ? 0 : keep });
 }
 
 function renderHeader() {
@@ -549,7 +553,7 @@ function viewConnect() {
   <div class="sensor-layout">
     <section class="card">
       <h3>① 센서 ${ui.slot + 1}의 제조사 선택</h3>
-      <div class="brands">${BRANDS.filter(b => !(ui.slot === 1 && b.key === 'csv')).map(b => `
+      <div class="brands">${BRANDS.map(b => `
         <button class="brand ${ui.brand === b.key ? 'on' : ''}" data-action="pickBrand" data-value="${b.key}" ${driver && driver.measuring ? 'disabled' : ''}>
           <span class="mark" style="background:${b.color}">${b.mark}</span>
           <span class="bname">${b.name}</span><span class="bsub">${b.sub}</span>
@@ -633,7 +637,9 @@ function slotTab(i) {
   const d = driver.slots[i];
   const on = d && d.connected;
   const brand = BRANDS.find(b => b.key === (i === ui.slot ? ui.brand : ui.slots[i].brand));
-  const sub = on ? `● ${d.deviceName}` : brand ? `${brand.name} · 연결 안 됨` : (i === 0 ? '연결 안 됨' : '추가로 연결 (선택)');
+  const csvMsg = i === ui.slot ? ui.csvMsg : ui.slots[i].csvMsg;
+  const sub = on ? `● ${d.deviceName}` : brand && brand.key === 'csv' ? (csvMsg ? '● 파일을 가져왔어요' : brand.name)
+    : brand ? `${brand.name} · 연결 안 됨` : (i === 0 ? '연결 안 됨' : '추가로 연결 (선택)');
   return `<button class="slot-tab ${i === ui.slot ? 'on' : ''} ${on ? 'ok' : ''}" data-action="pickSlot" data-i="${i}"><b>센서 ${i + 1}</b><span>${esc(sub)}</span></button>`;
 }
 // 연결 화면에서 센서 1·2 자리 바꾸기 (자리마다 제조사·설정·원시 데이터를 따로 기억)
@@ -940,7 +946,19 @@ function viewReport() {
   const devices = [...new Set(state.data.runs.map(x => x.device || x.brand))];
   const sensorName = d.sensor && SENSOR_TYPES[d.sensor] ? `${SENSOR_TYPES[d.sensor].name} 센서` : '';
   const answers = preAnswers(exp).filter(a => a.a);
-  const blank = s => (s && String(s).trim() ? nl2br(s) : '<span class="blank">(작성하지 않음)</span>');
+  const has = s => s && String(s).trim();
+  const blankTxt = '<span class="blank">(작성하지 않음)</span>';
+  const blank = s => (has(s) ? nl2br(s) : blankTxt);
+  // 보고서 꾸밈: 번호 붙은 절 제목, 이름표 + 답 상자
+  const sec = (n, title) => `<h2><span class="r-num">${n}</span>${title}</h2>`;
+  const ans = (label, s, cls = '') => `<div class="r-box ${cls}"><div class="r-label">${label}</div><div class="r-ans${has(s) ? '' : ' empty'}">${blank(s)}</div></div>`;
+  // 준비물: 쉼표·줄바꿈으로 나뉘어 있으면 낱말 상자로
+  const items = String(d.materials || '').split(/\s*[,\n]\s*/).map(x => x.trim()).filter(Boolean);
+  const materialsHtml = items.length > 1 ? `<div class="r-tags">${items.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : blank(d.materials);
+  const steps = d.procedure.filter(Boolean);
+  const verdictCls = { '맞았어요(지지됨)': 'yes', '일부만 맞았어요': 'part', '맞지 않았어요': 'no' }[r.verdict] || '';
+  let figNo = 0;
+  const fig = (src, alt, cap, cls = '') => `<figure class="r-fig ${cls}"><img src="${src}" alt="${esc(alt)}">${cap ? `<figcaption><b>그림 ${++figNo}.</b> ${cap}</figcaption>` : ''}</figure>`;
   return `
   <div class="report-actions no-print">
     <button class="btn primary" data-action="print">인쇄 / PDF로 저장</button>
@@ -953,48 +971,52 @@ function viewReport() {
       <h1>${esc(m.topic || q.question || unitName() || '과학 탐구 보고서')}</h1>
       <table class="r-info"><tbody>
         <tr><th>학교급·학년·학기</th><td>${esc([m.level, m.grade, m.semester].filter(Boolean).join(' '))}</td><th>날짜</th><td>${esc(m.date)}</td></tr>
-        <tr><th>단원</th><td colspan="3">${info ? `(${info.no}) ` : ''}${esc((m.group && m.group !== '과학' ? `[${m.group}] ` : '') + unitName())}${info ? ` <span class="muted">· ${FIELDS[info.field].name}${m.publisher ? ` · ${esc(m.publisher)} 교과서` : ''}</span>` : ''}</td></tr>
+        <tr><th>단원</th><td colspan="3">${info ? `(${info.no}) ` : ''}${esc((m.group && m.group !== '과학' ? `[${m.group}] ` : '') + unitName())}</td></tr>
         ${lessonLabel() ? `<tr><th>차시</th><td colspan="3">${esc(lessonLabel())}</td></tr>` : ''}
         ${Object.keys(m.members || {}).length ? `<tr><th>모둠 탐구</th><td colspan="3">모둠원 ${Object.keys(m.members).length}명이 함께 탐구함${inGroup() ? ` <span class="muted">· 모둠 코드 ${esc(state.group.code)}</span>` : ''}</td></tr>` : ''}
         ${stds.length ? `<tr><th>성취기준</th><td colspan="3">${stds.map(s => `<div>[${s.code}] ${esc(s.text)}</div>`).join('')}</td></tr>` : ''}
       </tbody></table>
     </header>
-    <section><h2>1. 탐구 문제와 예상</h2>
-      ${answers.length ? `<h4>실험 전 예상</h4><ul class="r-pre">${answers.map(a => `<li>${esc(a.q)} → <b>${esc(a.a)}</b></li>`).join('')}</ul>
-        ${q.preReason ? `<p>예상한 까닭: ${nl2br(q.preReason)}</p>` : ''}` : (q.observation ? `<h4>관찰과 궁금한 점</h4><p>${nl2br(q.observation)}</p>` : '')}
-      <h4>탐구 질문</h4><p class="r-q">${blank(q.question)}</p>
-      <h4>나의 예상(가설)</h4><p>${blank(q.hypothesis)}</p>
+    <section class="r-sec">${sec(1, '탐구 문제와 예상')}
+      ${answers.length ? `<div class="r-box"><div class="r-label">실험 전 예상</div><div class="r-ans">
+        <ul class="r-pre">${answers.map(a => `<li><span class="r-preq">${esc(a.q)}</span><span class="r-pick">${esc(a.a)}</span></li>`).join('')}</ul>
+        ${q.preReason ? `<p class="r-reason"><b>예상한 까닭</b>${nl2br(q.preReason)}</p>` : ''}</div></div>`
+        : (q.observation ? ans('관찰과 궁금한 점', q.observation) : '')}
+      <div class="r-question"><span class="r-qmark">Q</span><div><div class="r-label">탐구 질문</div><p>${blank(q.question)}</p></div></div>
+      ${ans('나의 예상(가설)', q.hypothesis)}
     </section>
-    <section><h2>2. 실험 설계</h2>
-      <table class="r-var"><tbody>
-        <tr><th>다르게 할 것<br><small>(조작 변인)</small></th><td>${esc(d.iv)}${d.ivLevels ? ` <span class="muted">(${esc(d.ivLevels)})</span>` : ''}</td></tr>
-        <tr><th>같게 할 것<br><small>(통제 변인)</small></th><td>${esc(d.controls.filter(Boolean).join(', '))}</td></tr>
-        <tr><th>측정 결과<br><small>(종속 변인)</small></th><td>${esc(d.dv)}${sensorName ? ` <span class="muted">— ${esc(sensorName)}로 측정</span>` : ''}${devices.length ? ` <span class="muted">· 사용 기기: ${esc(devices.join(', '))}</span>` : ''}</td></tr>
-      </tbody></table>
-      <h4>준비물</h4><p>${blank(d.materials)}</p>
-      <h4>실험 과정</h4>${d.procedure.filter(Boolean).length ? `<ol>${d.procedure.filter(Boolean).map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p><span class="blank">(작성하지 않음)</span></p>'}
-      ${safety.length || d.safetyNote ? `<h4>안전 유의사항</h4><ul>${safety.map(s => `<li>${esc(s)}</li>`).join('')}</ul>${d.safetyNote ? `<p>${nl2br(d.safetyNote)}</p>` : ''}` : ''}
+    <section class="r-sec">${sec(2, '실험 설계')}
+      <div class="r-vars">
+        <div class="r-var iv"><div class="r-var-h"><b>다르게 할 것</b><small>조작 변인</small></div><p>${has(d.iv) ? esc(d.iv) : blankTxt}${d.ivLevels ? `<span class="r-sub">조건: ${esc(d.ivLevels)}</span>` : ''}</p></div>
+        <div class="r-var cv"><div class="r-var-h"><b>같게 할 것</b><small>통제 변인</small></div>${d.controls.filter(Boolean).length ? `<ul>${d.controls.filter(Boolean).map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<p>${blankTxt}</p>`}</div>
+        <div class="r-var dv"><div class="r-var-h"><b>측정 결과</b><small>종속 변인</small></div><p>${has(d.dv) ? esc(d.dv) : blankTxt}${sensorName ? `<span class="r-sub">${esc(sensorName)}로 측정</span>` : ''}${devices.length ? `<span class="r-sub">사용 기기: ${esc(devices.join(', '))}</span>` : ''}</p></div>
+      </div>
+      <div class="r-box"><div class="r-label">준비물</div><div class="r-ans${items.length ? '' : ' empty'}">${materialsHtml}</div></div>
+      <div class="r-box"><div class="r-label">실험 과정</div><div class="r-ans${steps.length ? '' : ' empty'}">${steps.length ? `<ol class="r-steps">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : blankTxt}</div></div>
+      ${safety.length || d.safetyNote ? `<div class="r-safety"><div class="r-label">⚠ 안전 유의사항</div>${safety.length ? `<ul>${safety.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}${d.safetyNote ? `<p>${nl2br(d.safetyNote)}</p>` : ''}</div>` : ''}
     </section>
-    <section><h2>3. 실험 결과</h2>
-      ${observeExp() ? `<h4>3-1. 관찰 결과 (주요 결과) — ${esc(observeExp().observe.title)}</h4>
+    <section class="r-sec">${sec(3, '실험 결과')}
+      ${observeExp() ? `<h4 class="r-sub-h">3-1. 관찰 결과 (주요 결과) — ${esc(observeExp().observe.title)}</h4>
         ${obsTableHtml(false)}
-        ${obsChartImages().map(src => `<figure><img src="${src}" alt="관찰 결과 그래프"></figure>`).join('')}
-        <h4>3-2. 조건 확인 데이터 (센서)</h4>` : ''}
+        ${obsChartImages().map(src => fig(src, '관찰 결과 그래프', '관찰 결과 그래프')).join('')}
+        <h4 class="r-sub-h">3-2. 조건 확인 데이터 (센서)</h4>` : ''}
       ${keys.length && currentKey2() ? (() => { const ds = dualSeries(); const c = document.createElement('canvas');
         drawPlot(c, ds.series, { width: 760, height: 340, background: '#ffffff', xLabel: xAxisFor(ds.series).label, xMinZero: !xAxisFor(ds.series).manual, yLabel: ds.yLabel, y2Label: ds.y2Label, yRange: axisRange(ds.yLabel), y2Range: axisRange(ds.y2Label) });
-        return `<figure ${observeExp() ? 'class="small-fig"' : ''}><img src="${c.toDataURL('image/png')}" alt="두 측정값 비교 그래프"><figcaption>${ds.same ? `${esc(ds.yLabel)} 함께 보기 (두 번째 항목은 점선)` : `${esc(ds.yLabel)}(왼쪽 축, 실선)과 ${esc(ds.y2Label)}(오른쪽 축, 점선) 함께 보기`}</figcaption></figure>`; })() : ''}
+        return fig(c.toDataURL('image/png'), '두 측정값 비교 그래프', ds.same ? `${esc(ds.yLabel)} 함께 보기 (두 번째 항목은 점선)` : `${esc(ds.yLabel)}(왼쪽 축, 실선)과 ${esc(ds.y2Label)}(오른쪽 축, 점선) 함께 보기`, observeExp() ? 'small-fig' : ''); })() : ''}
       ${keys.length ? keys.map(k => { const [n, u] = k.split('|'); return `
-        <figure ${observeExp() ? 'class="small-fig"' : ''}><img src="${chartImage(k)}" alt="${esc(n)} 그래프"><figcaption>${xAxisFor(seriesFor(k, false)).manual ? '' : '시간에 따른 '}${esc(n)}${u ? ` (${esc(u)})` : ''} 변화</figcaption></figure>
-        ${statsTable(k, true)}`; }).join('') : '<p><span class="blank">(측정 데이터 없음)</span></p>'}
-      <h4>데이터 분석</h4><p>${blank(r.analysis)}</p>
+        ${fig(chartImage(k), `${n} 그래프`, `${xAxisFor(seriesFor(k, false)).manual ? '' : '시간에 따른 '}${esc(n)}${u ? ` (${esc(u)})` : ''} 변화`, observeExp() ? 'small-fig' : '')}
+        <div class="r-table">${statsTable(k, true)}</div>`; }).join('') : `<div class="r-box"><div class="r-ans empty">${'<span class="blank">(측정 데이터 없음)</span>'}</div></div>`}
+      ${ans('데이터 분석', r.analysis)}
     </section>
-    <section><h2>4. 결론</h2>
-      <h4>예상과 비교</h4><p>${r.verdict ? `<b>${esc(r.verdict)}</b>` : '<span class="blank">(선택하지 않음)</span>'}</p>
-      <h4>결론</h4><p>${blank(r.conclusion)}</p>
-      <h4>오차의 원인과 개선 방법</h4><p>${blank(r.error)}</p>
-      <h4>새롭게 알게 된 점 · 더 탐구하고 싶은 점</h4><p>${blank(r.reflection)}</p>
+    <section class="r-sec">${sec(4, '결론')}
+      <div class="r-verdict"><span class="r-label">예상과 비교</span>${r.verdict ? `<span class="r-badge ${verdictCls}">${esc(r.verdict)}</span>` : '<span class="blank">(선택하지 않음)</span>'}</div>
+      ${ans('결론', r.conclusion, 'key')}
+      <div class="r-two">
+        ${ans('오차의 원인과 개선 방법', r.error)}
+        ${ans('새롭게 알게 된 점 · 더 탐구하고 싶은 점', r.reflection)}
+      </div>
     </section>
-    <section><h2>5. 피드백</h2>${r.ai && r.ai.data ? aiFeedbackHtml(r.ai, true) : '<p><span class="blank">([결론 및 피드백] 단계에서 AI 피드백을 받지 않았어요)</span></p>'}</section>
+    <section class="r-sec">${sec(5, '피드백')}${r.ai && r.ai.data ? aiFeedbackHtml(r.ai, true) : '<div class="r-box"><div class="r-ans empty"><span class="blank">([결론 및 피드백] 단계에서 AI 피드백을 받지 않았어요)</span></div></div>'}</section>
   </article>`;
 }
 /* ───────── 렌더 후 처리 ───────── */
@@ -1993,7 +2015,7 @@ document.addEventListener('change', e => {
       try { const n = importCsv(text, file.name); ui.csvMsg = `${file.name}에서 ${n}개 시행을 가져왔습니다.`; save(true); }
       catch (err) { ui.csvMsg = '가져오기 실패: ' + err.message; }
       refreshBrandPanel();
-      $('#runList').innerHTML = runList();
+      const list = $('#runList'); if (list) list.innerHTML = runList(); // 측정 목록은 [실험 및 측정] 화면에만 있음
       updateLive();
     });
     return;
@@ -2004,7 +2026,7 @@ document.addEventListener('change', e => {
         const s = JSON.parse(text);
         if (!s.meta) throw new Error();
         state = deepMerge(newState(), s);
-        save(true); render(); toast('보고서를 불러왔습니다.');
+        save(true); render({ top: true }); toast('보고서를 불러왔습니다.');
       } catch (err) { toast('올바른 보고서 파일이 아닙니다.', 'warn'); }
       el.value = '';
     });
