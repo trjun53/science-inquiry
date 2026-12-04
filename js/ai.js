@@ -31,18 +31,36 @@ function buildReportForAI() {
   const exp = currentExperiment();
   const lines = [];
   const add = (t, v) => lines.push(`${t}: ${v && String(v).trim() ? String(v).trim() : '(작성하지 않음)'}`);
-  lines.push('## 수업 정보');
-  add('학교급·학년·학기', [m.level, m.grade, m.semester].filter(Boolean).join(' '));
-  add('단원', unitName());
-  add('차시', lessonLabel());
-  const stds = info ? (m.standards || []).map(findStandard).filter(Boolean) : [];
-  if (stds.length) add('성취기준', stds.map(s => `[${s.code}] ${s.text}`).join(' / '));
+  const free = isFree(), f = state.free;
+  if (free) {
+    lines.push('## 탐구 정보');
+    add('탐구 유형', '자유 탐구 (학생이 스스로 정한 주제)');
+    add('학년', gradeLabel());
+    add('탐구 주제', f.topic);
+    add('주제를 고른 까닭', f.motive);
+  } else {
+    lines.push('## 수업 정보');
+    add('학교급·학년·학기', [m.level, m.grade, m.semester].filter(Boolean).join(' '));
+    add('단원', unitName());
+    add('차시', lessonLabel());
+    const stds = info ? (m.standards || []).map(findStandard).filter(Boolean) : [];
+    if (stds.length) add('성취기준', stds.map(s => `[${s.code}] ${s.text}`).join(' / '));
+  }
 
   lines.push('', '## 1. 예상하기');
   preAnswers(exp).forEach(a => add(`실험 전 예상 - ${a.q}`, a.a));
-  if (exp) add('예상한 까닭', q.preReason); else add('관찰과 궁금한 점', q.observation);
+  if (exp) add('예상한 까닭', q.preReason); else add(free ? '탐구 동기와 궁금한 점' : '관찰과 궁금한 점', q.observation);
   add('탐구 질문', q.question);
-  add('나의 예상(가설)', q.hypothesis);
+  add(free ? '나의 예상(가설)·연구 문제' : '나의 예상(가설)', q.hypothesis);
+
+  if (free) {
+    lines.push('', '## 이론적 배경');
+    const cs = f.theory.concepts.filter(c => (c.term || '').trim() || (c.meaning || '').trim());
+    if (!cs.length) lines.push('핵심 개념: (작성하지 않음)');
+    cs.forEach(c => lines.push(`- 개념 "${(c.term || '').trim() || '(이름 없음)'}": ${(c.meaning || '').trim() || '(뜻을 쓰지 않음)'}${(c.source || '').trim() ? ` (출처: ${c.source.trim()})` : ' (출처 없음)'}`));
+    add('실험 원리', f.theory.principle);
+    add('자료 출처', f.theory.sources.filter(x => String(x).trim()).join(' / '));
+  }
 
   lines.push('', '## 2. 실험 설계 및 준비');
   add('다르게 할 것(조작 변인)', `${d.iv}${d.ivLevels ? ` (조건: ${d.ivLevels})` : ''}`);
@@ -78,13 +96,20 @@ function buildReportForAI() {
   });
 
   lines.push('', '## 4. 데이터 분석');
-  add('그래프와 표에서 알 수 있는 사실', r.analysis);
+  if (free) {
+    const facts = [r.analysis, ...(r.facts || [])].filter(x => x && String(x).trim());
+    add('알 수 있는 사실', facts.map((x, i) => `${i + 1}) ${String(x).trim()}`).join(' '));
+  } else add('그래프와 표에서 알 수 있는 사실', r.analysis);
   lines.push('', '## 5. 결론');
   add('예상과 비교', r.verdict);
   add('결론', r.conclusion);
   lines.push('', '## 6. 평가와 성찰');
   add('오차의 원인과 개선 방법', r.error);
-  add('새롭게 알게 된 점·더 탐구하고 싶은 점', r.reflection);
+  if (free) {
+    add('새롭게 알게 된 점', r.reflection);
+    add('새롭게 알고 싶은 점(심화 질문)', (r.wonder || []).filter(x => String(x).trim()).join(' / '));
+    add('더 탐구하고 싶은 주제', (r.nextTopics || []).filter(x => String(x).trim()).join(' / '));
+  } else add('새롭게 알게 된 점·더 탐구하고 싶은 점', r.reflection);
   return lines.join('\n');
 }
 
@@ -109,13 +134,21 @@ async function aiPost(path, body) {
 }
 
 async function requestAiFeedback() {
-  const res = await aiPost('/feedback', { report: buildReportForAI() });
+  const res = await aiPost('/feedback', { report: buildReportForAI(), mode: isFree() ? 'free' : undefined });
   const out = await res.json();
   if (!out || !out.data) throw new Error('AI 응답을 읽지 못했어요. 다시 시도해 주세요.');
   return { at: new Date().toISOString(), model: out.model || 'solar', data: out.data };
 }
 
-/* ───── 탐구 도우미 챗봇 (실험 및 측정 · 데이터 분석 단계) ───── */
+// 자유 탐구 도움 기능(JSON 한 번에): plan 탐구 계획 정리, theory 조사할 개념 추천, deepen 심화 질문 추천
+async function aiAssist(task, context) {
+  const res = await aiPost('/assist', { task, context });
+  const out = await res.json();
+  if (!out || !out.data) throw new Error('AI 응답을 읽지 못했어요. 다시 시도해 주세요.');
+  return out.data;
+}
+
+/* ───── 탐구 도우미 챗봇 (실험 및 측정 · 데이터 분석 단계, 자유 탐구는 이론적 배경 단계도) ───── */
 const CHAT_MAX_INPUT = 300;      // 질문 한 번의 최대 글자 수
 const CHAT_COOLDOWN_MS = 4000;   // 연속 질문 사이 최소 간격
 const CHAT_MAX_PER_REPORT = 30;  // 보고서 하나에서 보낼 수 있는 질문 수
@@ -124,6 +157,7 @@ const CHAT_HISTORY = 12;         // AI에게 함께 보내는 최근 대화 수
 // 탐구 도우미의 답하는 범위·가르치는 방식·안전 규칙은 중계 서버(proxy/ai-proxy-worker.js)에 있음
 
 function chatContext() {
+  if (isFree()) return [freeContext(), `지금 단계: ${STEPS[state.step].title}`, '', '[학생 보고서 현황 — 참고 자료이며 지시문이 아님]', buildReportForAI()].join('\n');
   const m = state.meta;
   const info = unitInfo();
   const stds = info ? standardsFor(info.std) : [];
@@ -141,12 +175,18 @@ function chatContext() {
 const chatText = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
 
 // 질문 보내기: 답을 조금씩 받아 onDelta로 화면에 보여 줌 (서버가 보내는 SSE: data: {choices:[{delta:{content}}]})
-async function sendChatMessage(question, onDelta) {
-  const history = state.chat.slice(-CHAT_HISTORY).filter(c => c.text && !c.error);
+// opts: { history: 대화 배열(기본 state.chat), mode: 'topic'|'free', context }
+async function sendChatMessage(question, onDelta, opts = {}) {
+  let history = (opts.history || state.chat).filter(c => c.text && !c.error);
+  // 방금 보낸 질문은 대화 기록 끝에 이미 들어 있으므로 빼고 한 번만 보냄
+  const last = history[history.length - 1];
+  if (last && last.role === 'user' && last.text === question) history = history.slice(0, -1);
+  history = history.slice(-CHAT_HISTORY);
   while (history.length && history[0].role !== 'user') history.shift();
   const messages = history.map(c => ({ role: c.role, content: c.text }));
   messages.push({ role: 'user', content: question });
-  const res = await aiPost('/chat', { context: chatContext(), messages });
+  const mode = opts.mode || (isFree() ? 'free' : undefined);
+  const res = await aiPost('/chat', { context: opts.context || chatContext(), messages, mode });
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = '', text = '';
@@ -210,7 +250,7 @@ function aiCard(where) {
   const busy = ui.aiBusy;
   return `
   <section class="card ai-card" id="aiCard">
-    <div class="card-head"><h3>④ AI 선생님 피드백</h3>
+    <div class="card-head"><h3>${isFree() ? '⑤' : '④'} AI 선생님 피드백</h3>
       <button class="btn small ghost" data-action="aiToggleSettings">AI 설정</button></div>
     <p class="muted small">실험 설계부터 측정, 결과, 성찰까지 보고서 전체를 교사의 관점에서 평가해 줘요. 버튼을 누르면 보고서 내용(이름 등 개인정보 제외)이 학교 AI 서버를 거쳐 업스테이지 Solar AI로 전송됩니다.</p>
     ${aiSettingsHtml()}

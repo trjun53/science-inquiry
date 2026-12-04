@@ -6,7 +6,7 @@
 // - 바뀐 내용은 "경로: 값" 단위로 보냄. 같은 칸을 동시에 고치면 서버에 나중에 도착한 쪽이 남음
 //   (내가 보낸 값이 아직 서버에 반영되기 전이면 그 칸에 들어온 다른 사람 값은 무시 → 모두 같은 값으로 맞춰짐)
 
-const GROUP_SHARED = ['meta', 'expId', 'question', 'design', 'data.observe', 'result'];
+const GROUP_SHARED = ['track', 'meta', 'expId', 'question', 'design', 'data.observe', 'result', 'free'];
 const GROUP_LOCAL = new Set(['design.sensorAlias']);  // 기기마다 다른 값
 const GROUP_FLUSH_MS = 700;
 
@@ -199,6 +199,9 @@ function groupOnInit(m) {
   state.question = deepMerge(newState().question, state.question);
   state.design = deepMerge(newState().design, state.design);
   state.result = deepMerge(newState().result, state.result);
+  state.free = deepMerge(newState().free, state.free || {});
+  // 탐구 방식을 나누기 전에 만든 모둠은 교육과정 속 과학 탐구로 이어서 함
+  if (!state.track && (state.meta.unit || state.meta.customUnit)) state.track = 'curriculum';
   state.data.runs = (m.runs || []).map(r => ({ ...r, rows: r.rows || [] }));
   group.last = groupFlatten();
   rememberRuns();

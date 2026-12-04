@@ -588,6 +588,90 @@ table.stats td:first-child, table.stats th:first-child { text-align: left; }
   .report h2 { break-after: avoid; }
 }
 
+/* ───────── 첫 화면: 탐구 방식 고르기 ───────── */
+.home-hero { text-align: center; padding: 30px 4px 10px; }
+.home-hero h1 { font-size: 30px; }
+.track-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; max-width: 980px; margin: 8px auto 24px; }
+.track-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; font: inherit; color: inherit; cursor: pointer; background: #fff; border: 2px solid var(--line); border-radius: 20px; padding: 26px 26px 22px; box-shadow: var(--shadow); transition: transform .15s, border-color .15s, box-shadow .15s; }
+.track-card:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(15, 23, 42, .10); }
+.track-card.curriculum:hover, .track-card.curriculum.cur { border-color: #93c5fd; }
+.track-card.free:hover, .track-card.free.cur { border-color: #5eead4; }
+.track-mark { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; font-size: 22px; font-weight: 800; color: #fff; }
+.track-card.curriculum .track-mark { background: linear-gradient(135deg, #2563eb, #1e40af); }
+.track-card.free .track-mark { background: linear-gradient(135deg, #14b8a6, #0f766e); }
+.track-title { font-size: 21px; letter-spacing: -.3px; }
+.track-sub { color: var(--ink2); font-size: 14.5px; line-height: 1.6; }
+.track-steps { margin: 6px 0 4px; padding: 12px 14px 12px 36px; background: #f8fafc; border-radius: 12px; width: 100%; font-size: 13.5px; color: var(--ink2); display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; row-gap: 3px; }
+.track-go { margin-top: auto; align-self: flex-end; font-weight: 800; font-size: 15px; }
+.track-card.curriculum .track-go { color: #1d4ed8; }
+.track-card.free .track-go { color: #0f766e; }
+@media (max-width: 760px) { .track-grid { grid-template-columns: 1fr; } .track-steps { grid-template-columns: 1fr; } }
+
+/* ───────── 자유 탐구 0단계: 탐구 주제 설정 ───────── */
+.grade-chips { gap: 6px 14px; }
+.grade-set { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.grade-chips .chip-btn { padding: 7px 14px; }
+.topic-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.topic-chat-card { display: flex; flex-direction: column; }
+.topic-body { height: 420px; border: 1px solid var(--line); border-radius: 12px; }
+.topic-chat-card .chat-suggest, .topic-chat-card .chat-input { padding-left: 0; padding-right: 0; }
+.topic-chat-card .chat-note { padding-left: 0; padding-right: 0; }
+.topic-flow { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; }
+.topic-flow li { font-size: 12.5px; font-weight: 700; color: var(--ink2); background: #f1f5f9; border-radius: 99px; padding: 3px 10px; }
+.topic-flow li.done { background: #ccfbf1; color: #0f766e; }
+.topic-plan .req { color: var(--danger); }
+.mat-list { display: grid; gap: 6px; margin-bottom: 8px; }
+.mat-row { display: grid; grid-template-columns: minmax(0, 1fr) 112px 30px; gap: 6px; align-items: center; padding: 6px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; }
+.mat-row.yes { border-color: #a7f3d0; background: #f0fdf9; }
+.mat-row.no { border-color: #fecaca; background: #fff7f7; }
+.mat-row input, .mat-row select { min-width: 0; }
+.mat-row .mat-alt { grid-column: 1 / -1; }
+.mat-summary { margin-top: 10px; font-size: 13.5px; color: var(--ink2); background: #f8fafc; border-radius: 10px; padding: 8px 12px; }
+.mat-summary b { color: #b91c1c; }
+.mat-summary b.ok { color: #047857; }
+.tipbox.caution { background: #fff7ed; border-color: #fed7aa; }
+@media (max-width: 900px) { .topic-layout { grid-template-columns: 1fr; } .topic-body { height: 360px; } }
+
+/* ───────── 자유 탐구 2단계: 이론적 배경 조사 ───────── */
+.concepts { display: grid; gap: 10px; margin-bottom: 10px; }
+.concept-card { border: 1.5px solid #c7d2fe; border-radius: 12px; padding: 10px 12px; background: #fafbff; display: grid; gap: 6px; }
+.concept-head { display: grid; grid-template-columns: 26px minmax(0, 1fr) 32px; gap: 8px; align-items: center; }
+.concept-no { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: #4f46e5; color: #fff; font-weight: 800; font-size: 13px; }
+.concept-term { font-weight: 700; }
+.concept-card textarea { width: 100%; resize: vertical; }
+.concept-src { font-size: 13px; }
+.theory-ai .btn { margin: 4px 0 10px; }
+.suggs { display: grid; gap: 8px; margin-bottom: 12px; }
+.sugg { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
+.sugg b { color: #4338ca; }
+.sugg p { margin: 4px 0 6px; font-size: 13.5px; color: var(--ink2); line-height: 1.6; }
+.sugg p.q { color: var(--ink); font-weight: 600; font-size: 14px; }
+.sugg .kw { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.sugg .kw span { font-size: 12px; background: #eef2ff; color: #3730a3; border-radius: 6px; padding: 1px 7px; }
+
+/* ───────── 자유 탐구 6·7단계 ───────── */
+.facts .icon-sp { width: 32px; }
+.deepen-card { border-color: #99f6e4; }
+.deepen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 6px; }
+.deepen-grid .lbl { display: block; font-weight: 700; font-size: 14px; margin-bottom: 6px; color: #0f766e; }
+.deepen-ai { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.deepen-ai .sub-h { display: block; font-size: 13.5px; margin-bottom: 6px; color: #334155; }
+.deepen-ai .sugg { margin-bottom: 8px; }
+@media (max-width: 760px) { .deepen-grid, .deepen-ai { grid-template-columns: 1fr; } }
+
+/* 보고서: 자유 탐구 */
+.r-concepts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.r-concept { border: 1.5px solid #c7d2fe; background: #fafbff; border-radius: 10px; padding: 9px 12px; }
+.r-concept b { color: #3730a3; }
+.r-concept p { margin: 4px 0 2px; line-height: 1.65; }
+.r-src { display: block; font-size: 12px; color: #64748b; }
+.report .r-bullets, .report .r-facts { margin: 0; padding-left: 20px; display: grid; gap: 3px; }
+.r-deepen { margin-top: 10px; border: 1.5px solid #99f6e4; background: #f0fdfa; border-radius: 12px; padding: 10px 12px 2px; }
+.r-deepen > .r-label { color: #0f766e; }
+.r-deepen .r-ans { background: #fff; }
+@media (max-width: 640px) { .r-concepts { grid-template-columns: 1fr; } }
+@media print { .r-concept, .r-deepen { break-inside: avoid; } }
+
 /* 모둠 탐구 */
 .mode-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .mode-card { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; cursor: pointer; text-align: left; font: inherit; }
