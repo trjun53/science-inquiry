@@ -616,6 +616,7 @@ table.stats td:first-child, table.stats th:first-child { text-align: left; }
 .topic-body { height: 420px; border: 1px solid var(--line); border-radius: 12px; }
 .topic-chat-card .chat-suggest, .topic-chat-card .chat-input { padding-left: 0; padding-right: 0; }
 .topic-chat-card .chat-note { padding-left: 0; padding-right: 0; }
+.chat-divider { align-self: center; max-width: 92%; text-align: center; font-size: 12.5px; font-weight: 600; color: #3730a3; background: #eef2ff; border-radius: 99px; padding: 4px 14px; }
 .topic-flow { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; }
 .topic-flow li { font-size: 12.5px; font-weight: 700; color: var(--ink2); background: #f1f5f9; border-radius: 99px; padding: 3px 10px; }
 .topic-flow li.done { background: #ccfbf1; color: #0f766e; }

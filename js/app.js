@@ -301,7 +301,7 @@ function topicChatHtml() {
     ${topicFlowHtml()}
     <div class="chat-body topic-body" id="topicBody">
       <div class="chat-msg bot">${hello}</div>
-      ${f.chat.map(c => `<div class="chat-msg ${c.role === 'user' ? 'me' : 'bot'} ${c.error ? 'err' : ''}">${chatText(c.text)}</div>`).join('')}
+      ${f.chat.map(c => c.role === 'note' ? `<div class="chat-divider">${esc(c.text)}</div>` : `<div class="chat-msg ${c.role === 'user' ? 'me' : 'bot'} ${c.error ? 'err' : ''}">${chatText(c.text)}</div>`).join('')}
       ${ui.topicBusy ? `<div class="chat-msg bot" id="topicLive">${ui.topicLive ? chatText(ui.topicLive) : '<span class="typing">생각하는 중…</span>'}</div>` : ''}
     </div>
     <div class="chat-suggest">${TOPIC_SUGGEST.map(x => `<button class="chip-btn sm" data-action="topicSuggest" data-value="${esc(x)}" ${off ? 'disabled' : ''}>${esc(x)}</button>`).join('')}</div>
@@ -352,7 +352,7 @@ function freeContext() {
   if (cs.length) lines.push(`조사한 개념: ${cs.map(c => c.term.trim()).join(', ')}`);
   return lines.join('\n');
 }
-const topicTranscript = () => state.free.chat.filter(c => !c.error).slice(-20).map(c => `${c.role === 'user' ? '학생' : '도우미'}: ${c.text}`).join('\n');
+const topicTranscript = () => state.free.chat.filter(c => !c.error && (c.role === 'user' || c.role === 'assistant')).slice(-20).map(c => `${c.role === 'user' ? '학생' : '도우미'}: ${c.text}`).join('\n');
 async function topicSend(text) {
   const f = state.free;
   const q = String(text || '').trim().slice(0, CHAT_MAX_INPUT);
@@ -1631,7 +1631,8 @@ const CHAT_SUGGEST = {
   analysis: ['그래프에서 무엇을 봐야 해요?', '평균 변화율이 뭐예요?', '예상과 결과가 달라요', '다른 탐구도 해 보고 싶어요'],
 };
 CHAT_SUGGEST.theory = ['이 개념이 무슨 뜻이에요?', '어디에서 조사하면 좋아요?', '실험 원리를 어떻게 설명해요?'];
-const chatVisible = () => !onHome() && (isFree() ? ['theory', ...CHAT_STEPS] : CHAT_STEPS).includes(STEPS[state.step].key);
+// 탐구 도우미 챗봇: 교육과정은 실험 및 측정·데이터 분석, 자유 탐구는 이론적 배경 조사에서만
+const chatVisible = () => !onHome() && (isFree() ? ['theory'] : CHAT_STEPS).includes(STEPS[state.step].key);
 if (ui.chatOpen === undefined) ui.chatOpen = window.innerWidth >= 1100;
 
 function renderChat() {
@@ -2085,7 +2086,14 @@ const actions = {
     save(); render({ top: true });
   },
   // 자유 탐구 0단계
-  setFreeGrade: el => { Object.assign(state.meta, { level: el.dataset.level, grade: el.dataset.value }); state.free.grade = gradeLabel(); save(); render(); },
+  setFreeGrade: el => {
+    const before = gradeLabel();
+    Object.assign(state.meta, { level: el.dataset.level, grade: el.dataset.value });
+    state.free.grade = gradeLabel();
+    // 대화는 그대로 두고, 학년이 바뀐 곳에 알림 줄만 남김 (AI에는 보내지 않음. 다음 답부터 새 학년 정보가 함께 감)
+    if (before && before !== gradeLabel() && state.free.chat.length) state.free.chat.push({ role: 'note', text: `학년을 ${gradeLabel()}(으)로 바꿨어요. 지금부터는 ${gradeLabel()}에 맞게 답해요.` });
+    save(); render();
+  },
   topicSend: () => { const i = $('#topicInput'); topicSend(i ? i.value : ''); },
   topicSuggest: el => topicSend(el.dataset.value),
   topicClear: async () => { if (!(await askConfirm('탐구 주제 도우미와 나눈 대화를 지울까요? (탐구 계획은 그대로 남아요)', { ok: '지우기', danger: true }))) return; state.free.chat = []; save(); render(); },

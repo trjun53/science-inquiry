@@ -177,7 +177,7 @@ const chatText = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/
 // 질문 보내기: 답을 조금씩 받아 onDelta로 화면에 보여 줌 (서버가 보내는 SSE: data: {choices:[{delta:{content}}]})
 // opts: { history: 대화 배열(기본 state.chat), mode: 'topic'|'free', context }
 async function sendChatMessage(question, onDelta, opts = {}) {
-  let history = (opts.history || state.chat).filter(c => c.text && !c.error);
+  let history = (opts.history || state.chat).filter(c => c.text && !c.error && (c.role === 'user' || c.role === 'assistant'));
   // 방금 보낸 질문은 대화 기록 끝에 이미 들어 있으므로 빼고 한 번만 보냄
   const last = history[history.length - 1];
   if (last && last.role === 'user' && last.text === question) history = history.slice(0, -1);
