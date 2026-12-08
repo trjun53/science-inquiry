@@ -87,6 +87,12 @@ const ui = { brand: '', runLabel: '', raw: [], preview: {}, liveQueued: false, a
 // 센서 1·2를 하나처럼 묶은 드라이버. 연결 화면은 ui.slot 자리의 드라이버(sd())를 다룸
 const driver = new MultiDriver();
 const sd = () => driver.slots[ui.slot];
+// 가상 센서 종류: 자리(센서 1·2)마다 따로. 켜진 가상 센서가 있으면 그 종류, 아니면 그 자리에서 고른 종류, 없으면 실험 설계의 센서
+const simKeyOf = slot => {
+  const d = driver.slots[slot];
+  if (d && d.brand === 'sim' && !d.exp && d.sensorKey) return d.sensorKey;
+  return (ui.slots[slot] && ui.slots[slot].simKey) || state.design.sensor || recSensors()[0] || 'temp';
+};
 // 센서 이름(별칭): "뜨거운 물", "차가운 물"처럼 정하면 측정 항목 이름에 쓰임
 const sensorAlias = i => ((state.design.sensorAlias || [])[i] || '');
 driver.aliasOf = sensorAlias;
@@ -933,7 +939,7 @@ function brandPanel() {
       <p>측정 조건 이름을 실험 설계의 조건(${esc(simExp.levels)})으로 고르면, 그 조건에서 실제로 나올 법한 값이 나와요.</p></div>`
     : ui.brand === 'sim' ? `
     <label class="field"><span>가상 센서 종류</span><select data-action="simSensor">
-      ${Object.keys(SENSOR_TYPES).map(k => `<option value="${k}" ${(state.design.sensor || 'temp') === k ? 'selected' : ''}>${SENSOR_TYPES[k].name}</option>`).join('')}
+      ${Object.keys(SENSOR_TYPES).map(k => `<option value="${k}" ${simKeyOf(ui.slot) === k ? 'selected' : ''}>${SENSOR_TYPES[k].name}</option>`).join('')}
     </select></label>` : '';
   const preset = BRAND_PRESETS[ui.brand];
   return `
@@ -1926,7 +1932,7 @@ async function connect(usb = false) {
   if (old && old.connected) await old.disconnect();
   let d;
   if (ui.brand === 'vernier') d = new VernierDriver();
-  else if (ui.brand === 'sim') d = new SimulationDriver(state.design.sensor || recSensors()[0] || 'temp');
+  else if (ui.brand === 'sim') d = new SimulationDriver(simKeyOf(slot));
   else if (ui.brand === 'pasco') d = new PascoDriver(ui.cfg);
   else if (ui.brand === 'sciencecube') d = new ScienceCubeDriver({ usb });
   else if (ui.brand === 'easymaker') d = new EzNanoDriver(ui.cfg, { usb });
@@ -2418,8 +2424,11 @@ document.addEventListener('change', e => {
     return;
   }
   if (a === 'simSensor') {
-    state.design.sensor = el.value; save();
-    driver.slots.forEach(d => { if (d && d.brand === 'sim' && !d.measuring) d.setSensor(el.value); });
+    // 지금 고른 자리(센서 1 또는 2)의 가상 센서만 바꿈. 실험 설계의 센서는 센서 1을 바꿀 때만 따라감
+    ui.slots[ui.slot].simKey = el.value;
+    if (ui.slot === 0) { state.design.sensor = el.value; save(); }
+    const cur = sd();
+    if (cur && cur.brand === 'sim' && !cur.measuring) cur.setSensor(el.value);
     updateLive();
     return;
   }
