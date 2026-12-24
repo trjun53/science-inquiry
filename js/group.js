@@ -381,7 +381,7 @@ function groupBoxHtml() {
     <div class="group-box joined">
       <div class="g-big">${esc(g.code)}</div>
       <p>${g.role === 'leader' ? '친구들에게 이 <b>모둠 코드</b>를 알려 주세요. 친구들은 첫 화면의 [모둠 탐구]에서 코드를 넣으면 함께 쓸 수 있어요.' : '모둠에 참여했어요. 모둠원과 같은 보고서를 함께 쓰고 있어요.'}</p>
-      <p class="muted small">지금 접속한 모둠원: <span id="groupMemberCount">${groupMemberCountText()}</span> · 아래에서 수업(학교급~차시)을 고르면 모둠원 화면에도 똑같이 바뀌어요.</p>
+      <p class="muted small">지금 접속한 모둠원: <span id="groupMemberCount">${groupMemberCountText()}</span> · 아래에서 수업(학교급~차시·학습 내용)을 고르면 모둠원 화면에도 똑같이 바뀌어요.</p>
       <button class="btn small ghost" data-action="groupLeave">모둠 나가기</button>
     </div>`;
   }
@@ -394,7 +394,7 @@ function groupBoxHtml() {
         <div><p class="muted small">친구가 알려 준 코드로 참여해요</p>
           <div class="join-row"><input id="groupCode" maxlength="6" placeholder="코드 6자리" autocomplete="off"><button class="btn" data-action="groupJoin">참여하기</button></div></div>
       </div>
-      <p class="muted small">모둠을 만든 뒤 아래에서 수업(학교급~차시)을 고르면 모둠원 화면에도 함께 바뀌어요. 참여하는 친구는 수업을 고르지 않아도 돼요.</p>
+      <p class="muted small">모둠을 만든 뒤 아래에서 수업(학교급~차시·학습 내용)을 고르면 모둠원 화면에도 함께 바뀌어요. 참여하는 친구는 수업을 고르지 않아도 돼요.</p>
     </div>`;
 }
 const groupMemberCountText = () => (group.members.length ? `${group.members.length}명(나 포함)` : '연결 중…');

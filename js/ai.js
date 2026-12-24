@@ -40,9 +40,9 @@ function buildReportForAI() {
     add('주제를 고른 까닭', f.motive);
   } else {
     lines.push('## 수업 정보');
-    add('학교급·학년·학기', [m.level, m.grade, m.semester].filter(Boolean).join(' '));
+    add(courseHead(), courseText());
     add('단원', unitName());
-    add('차시', lessonLabel());
+    add(lessonWord(), lessonLabel());
     const stds = info ? (m.standards || []).map(findStandard).filter(Boolean) : [];
     if (stds.length) add('성취기준', stds.map(s => `[${s.code}] ${s.text}`).join(' / '));
   }
@@ -163,8 +163,8 @@ function chatContext() {
   const stds = info ? standardsFor(info.std) : [];
   const exp = currentExperiment();
   const lines = ['[수업 정보]'];
-  lines.push(`학교급·학년·학기: ${[m.level, m.grade, m.semester].filter(Boolean).join(' ')}`);
-  lines.push(`단원: ${unitName() || '(선택하지 않음)'}${lessonLabel() ? ` / 차시: ${lessonLabel()}` : ''}`);
+  lines.push(`${courseHead()}: ${courseText()}`);
+  lines.push(`단원: ${unitName() || '(선택하지 않음)'}${lessonLabel() ? ` / ${lessonWord()}: ${lessonLabel()}` : ''}`);
   stds.forEach(s => lines.push(`성취기준 [${s.code}] ${s.text}${s.note ? ` (해설: ${s.note})` : ''}`));
   if (exp) lines.push(`실험: ${exp.title}`);
   lines.push(`지금 단계: ${STEPS[state.step].title}`);

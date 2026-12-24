@@ -3,7 +3,9 @@
 //   · 영역 번호·학기 배치는 교과서 데이터와 일치 (학년별 앞 4개 영역 = 1학기, 뒤 4개 영역 = 2학기)
 //   · 추천 센서·센서 탐구 예시는 실험 템플릿(js/experiments.js)을 따름. 학년 범위를 고려하되,
 //     산과 염기의 pH 센서와 전기의 이용의 전압·전류 센서는 수업 요구에 따라 허용함
-// - 중·고: 대표 단원명 (검정 교과서마다 단원명·학기 배치가 다를 수 있어 '직접 입력'도 지원)
+// - 중·고: 성취기준(js/standards-secondary.js), 교과서별 단원·학습 내용(js/textbooks-secondary.js),
+//   과목 구성·센서 탐구 예시(js/secondary.js)를 사용. 고등학교는 1·2학년 검정 교과서 과목만 넣음
+// - 목록에 없는 단원은 '직접 입력'도 지원
 
 const FIELDS = {
   phy: { name: '물리학', color: '#2563eb' },
@@ -11,6 +13,8 @@ const FIELDS = {
   bio: { name: '생명과학', color: '#059669' },
   earth: { name: '지구과학', color: '#b45309' },
   conv: { name: '융합·교양', color: '#7c3aed' },
+  integ: { name: '통합과학', color: '#0f766e' },
+  inq: { name: '과학 탐구', color: '#475569' },
 };
 
 // [성취기준 영역, 영역 번호, 단원명, 분야, 추천 센서, 센서 탐구 예시 질문(해당 학년 범위 안)]
@@ -91,6 +95,15 @@ ELEM_UNITS.forEach(u => {
   u.sensors = [...new Set(ex.flatMap(e => e.sensors))];
   u.examples = ex.map(e => e.question);
 });
+
+// 중·고 영역 정보 (초등의 ELEM_UNITS와 같은 모양). examples: [{ q 질문, sensors, match }], activities: 교육과정의 <탐구 활동>
+const SEC_UNITS = Object.entries(SC_AREAS).map(([std, [name, activities]]) => {
+  const subject = Object.values(HIGH_SUBJECTS).flat().find(([, prefix]) => std.startsWith(prefix));
+  const examples = (SEC_EXAMPLES[std] || []).map(([q, sensors, match]) => ({ q, sensors, match }));
+  return { std, no: Number(std.slice(-2)), name, field: subject ? subject[2] : MIDDLE_FIELDS[std], activities, examples,
+    sensors: [...new Set(examples.flatMap(e => e.sensors))] };
+});
+const unitByStd = std => ELEM_UNITS.find(u => u.std === std) || SEC_UNITS.find(u => u.std === std) || null;
 
 // 차시명과 맞는 실험 템플릿의 센서를 차시의 센서로 표시
 function lessonSensors(std, title) {
@@ -211,105 +224,57 @@ function matchStandardByStems(std, title) {
   return best.n === 1 && scored.filter(s => s.n === 1).length === 1 ? best.code : '';
 }
 
-// 성취기준 자료가 없는 단원(중·고, 직접 입력)에 쓰는 탐구 수업 기본 차시 구성
+// 성취기준 자료가 없는 단원(직접 입력)에 쓰는 탐구 수업 기본 차시 구성
 const DEFAULT_LESSONS = ['단원 도입과 탐구 질문 만들기', '핵심 개념 알아보기', '디지털 센서 탐구 실험 설계하기',
   '디지털 센서로 측정하기', '측정 결과 분석하고 결론 내리기', '탐구 결과 발표와 단원 정리'];
 
-// 초등 교과서 데이터: 학년·학기에 해당하는 출판사 목록과 단원
+// ───── 교과서 데이터 찾기 (m = state.meta) ─────
+// 초등은 학년·학기, 중학교는 학년, 고등학교는 과목(m.group)으로 찾음
 const gradeNum = g => Number(String(g).replace(/[^0-9]/g, ''));
-function publishersFor(grade, semester) {
-  if (typeof TEXTBOOK_UNITS === 'undefined') return [];
-  const g = gradeNum(grade), s = gradeNum(semester);
-  return [...new Set(TEXTBOOK_UNITS.filter(r => r[0] === g && r[1] === s).map(r => r[2]))];
-}
-function textbookUnits(grade, semester, pub) {
-  const g = gradeNum(grade), s = gradeNum(semester);
-  return TEXTBOOK_UNITS.filter(r => r[0] === g && r[1] === s && r[2] === pub)
-    .map(r => ({ order: r[3], name: r[4], std: r[5], kind: r[6], items: r[7] }))
-    .map(u => ({ ...u, info: ELEM_UNITS.find(e => e.std === u.std) }))
-    .sort((a, b) => (a.order || a.info.no) - (b.order || b.info.no));
-}
-function textbookUnit(grade, semester, pub, std) {
-  return textbookUnits(grade, semester, pub).find(u => u.std === std) || null;
-}
-
-// 차시 목록: 초등은 선택한 교과서 지도서 기준, 그 밖에는 기본 구성
-function lessonsFor(tb) {
-  if (tb) {
-    return tb.items
-      .filter(t => !/^([^,]{1,12}, ){2,}[^,]{1,12}$/.test(t)) // '용해, 용액, 용매…' 같은 낱말 나열 제외
-      .map((title, i) => ({ no: i + 1, title, std: matchStandard(tb.std, title), sensors: lessonSensors(tb.std, title),
-        exp: (experimentsForLesson(tb.std, title)[0] || {}).id || '' }));
+const isSecondary = m => m.level === '중학교' || m.level === '고등학교';
+const highSubjects = grade => (HIGH_BY_GRADE[grade] || []).map(kind => ({ kind, names: HIGH_SUBJECTS[kind].map(x => x[0]) }));
+// 교과서를 고를 수 있을 만큼 골랐는지
+const courseReady = m => !!(m.level === '초등학교' ? m.grade && m.semester : m.level === '중학교' ? m.grade
+  : m.level === '고등학교' && highSubjects(m.grade).some(k => k.names.includes(m.group)));
+function textbookRows(m) {
+  if (!courseReady(m)) return [];
+  const g = gradeNum(m.grade);
+  if (m.level === '초등학교') {
+    return TEXTBOOK_UNITS.filter(r => r[0] === g && r[1] === gradeNum(m.semester))
+      .map(r => ({ pub: r[2], order: r[3], name: r[4], std: r[5], kind: r[6], items: r[7] }));
   }
-  return DEFAULT_LESSONS.map((title, i) => ({ no: i + 1, title, std: '', sensors: [], exp: '' }));
+  return TEXTBOOK_UNITS_SEC.filter(r => (m.level === '중학교' ? r[5].startsWith('9과') && r[0] === g : !r[5].startsWith('9과') && r[1] === m.group))
+    .map(r => ({ pub: r[2], order: r[3], name: r[4], std: r[5], kind: 'goals', links: r[6], items: r[7] }));
+}
+const publishersFor = m => [...new Set(textbookRows(m).map(u => u.pub))];
+function textbookUnits(m) {
+  return textbookRows(m).filter(u => u.pub === m.publisher).map(u => ({ ...u, info: unitByStd(u.std) })).sort((a, b) => (a.order || a.info.no) - (b.order || b.info.no));
+}
+// 지금 고른 단원. 한 영역을 두 단원으로 나눈 교과서가 있어 단원명까지 같은 것을 먼저 찾음
+function textbookUnit(m) {
+  const units = textbookUnits(m).filter(u => u.std === m.std);
+  return units.find(u => u.name === m.unit) || units[0] || null;
 }
 
-function elemSemesters(prefix, from, to) {
-  const units = ELEM_UNITS.filter(u => u.std.startsWith(prefix) && u.no >= from && u.no <= to);
-  return [{ group: '과학', units }];
+// 차시(중·고는 학습 내용) 목록: 선택한 교과서 자료 기준, 직접 입력한 단원은 기본 구성
+function lessonsFor(tb) {
+  if (!tb) return DEFAULT_LESSONS.map((title, i) => ({ no: i + 1, title, std: '', sensors: [], exp: '' }));
+  if (tb.links) {
+    return tb.items.map((title, i) => ({ no: i + 1, title, std: tb.links[i] === '0' ? '' : `${tb.std}-0${tb.links[i]}`,
+      sensors: [...new Set(tb.info.examples.filter(e => e.match.test(title)).flatMap(e => e.sensors))], exp: '' }));
+  }
+  return tb.items
+    .filter(t => !/^([^,]{1,12}, ){2,}[^,]{1,12}$/.test(t)) // '용해, 용액, 용매…' 같은 낱말 나열 제외
+    .map((title, i) => ({ no: i + 1, title, std: matchStandard(tb.std, title), sensors: lessonSensors(tb.std, title),
+      exp: (experimentsForLesson(tb.std, title)[0] || {}).id || '' }));
 }
 
-const CURRICULUM = {
-  '초등학교': {
-    '3학년': { '1학기': elemSemesters('4과', 1, 4), '2학기': elemSemesters('4과', 5, 8) },
-    '4학년': { '1학기': elemSemesters('4과', 9, 12), '2학기': elemSemesters('4과', 13, 16) },
-    '5학년': { '1학기': elemSemesters('6과', 1, 4), '2학기': elemSemesters('6과', 5, 8) },
-    '6학년': { '1학기': elemSemesters('6과', 9, 12), '2학기': elemSemesters('6과', 13, 16) },
-  },
-  '중학교': {
-    '1학년': {
-      '1학기': [{ group: '과학', units: ['과학과 인류의 지속가능한 삶', '생물의 구성과 다양성', '열', '물질의 상태 변화'] }],
-      '2학기': [{ group: '과학', units: ['힘의 작용', '기체의 성질', '태양계'] }],
-    },
-    '2학년': {
-      '1학기': [{ group: '과학', units: ['물질의 구성', '전기와 자기', '식물과 에너지', '지권의 변화'] }],
-      '2학기': [{ group: '과학', units: ['동물과 에너지', '물질의 특성', '빛과 파동', '수권과 해수의 순환'] }],
-    },
-    '3학년': {
-      '1학기': [{ group: '과학', units: ['대기와 날씨', '화학 반응의 규칙과 에너지 변화', '자극과 반응', '운동과 에너지'] }],
-      '2학기': [{ group: '과학', units: ['생식과 유전', '에너지 전환과 보존', '별과 우주', '과학기술과 인류 문명', '재해·재난과 안전'] }],
-    },
-  },
-  '고등학교': {
-    '1학년': {
-      '1학기': [
-        { group: '통합과학1', units: ['과학의 기초', '물질과 규칙성', '시스템과 상호작용'] },
-        { group: '과학탐구실험1', units: ['과학의 본성과 역사 속의 과학 탐구', '생활 속의 과학 탐구'] },
-      ],
-      '2학기': [
-        { group: '통합과학2', units: ['변화와 다양성', '환경과 에너지', '과학과 미래 사회'] },
-        { group: '과학탐구실험2', units: ['생활 속의 과학 탐구', '미래 사회 문제 해결 과학 탐구'] },
-      ],
-    },
-    '2학년': {
-      '1학기': [
-        { group: '물리학', units: ['힘과 에너지', '전기와 자기', '빛과 물질'] },
-        { group: '화학', units: ['화학의 언어', '물질의 구조와 성질', '화학 평형', '역동적인 화학 반응'] },
-        { group: '생명과학', units: ['생명 시스템의 구성', '항상성과 몸의 기능', '생물의 다양성과 생태계'] },
-        { group: '지구과학', units: ['지구의 형성과 역동성', '지구 시스템의 상호작용', '우주의 구조와 진화'] },
-      ],
-      '2학기': [
-        { group: '역학과 에너지', units: ['시공간과 운동', '열과 에너지', '탄성파와 소리'] },
-        { group: '물질과 에너지', units: ['물질의 상태', '용액', '화학 변화와 에너지'] },
-        { group: '세포와 물질대사', units: ['세포의 구조와 기능', '효소와 물질대사', '세포 호흡과 광합성'] },
-        { group: '지구시스템과학', units: ['지구시스템의 구성', '지권의 변동', '해양과 대기의 상호작용'] },
-      ],
-    },
-    '3학년': {
-      '1학기': [
-        { group: '전자기와 양자', units: ['전자기장', '빛과 정보통신', '양자와 미시세계'] },
-        { group: '화학 반응의 세계', units: ['산·염기 반응', '산화·환원 반응', '반응 속도'] },
-        { group: '생물의 유전', units: ['유전자와 형질 발현', '유전자 기술과 활용'] },
-        { group: '행성우주과학', units: ['천체 관측', '태양계 천체', '우리은하와 우주'] },
-      ],
-      '2학기': [
-        { group: '기후변화와 환경생태', units: ['기후변화와 지구 환경', '생태계와 환경 변화'] },
-        { group: '융합과학 탐구', units: ['융합과학 탐구의 이해', '융합과학 탐구 프로젝트'] },
-        { group: '과학의 역사와 문화', units: ['과학의 발전과 문화', '현대 과학과 사회'] },
-      ],
-    },
-  },
+const LEVELS = {
+  '초등학교': ['3학년', '4학년', '5학년', '6학년'],
+  '중학교': ['1학년', '2학년', '3학년'],
+  '고등학교': Object.keys(HIGH_BY_GRADE),
 };
+const SEMESTERS = ['1학기', '2학기']; // 초등만 학기로 나눔
 
 // 측정 가능한 물리량(센서 종류)
 const SENSOR_TYPES = {
@@ -331,7 +296,7 @@ const SENSOR_TYPES = {
   heartrate:    { name: '심박수',         unit: 'bpm' },
 };
 
-// 중·고 단원명 키워드 → 추천 센서
+// 직접 입력한 중·고 단원: 단원명 키워드 → 추천 센서
 const SENSOR_RULES = [
   [/온도|열|상태 변화|물의 상태|연소|에너지 전환|열과 에너지|화학 변화와 에너지|반응열/, ['temp']],
   [/전기|자기|전자기|회로/, ['voltage', 'current', 'magnetic']],
@@ -373,7 +338,7 @@ function findStandard(code) {
   return s ? { code: s[0], text: s[1], note: s[2] } : null;
 }
 
-// 중·고·직접 입력 단원의 추천 센서 (초등은 ELEM_UNITS의 sensors 사용)
+// 직접 입력한 중·고 단원의 추천 센서 (목록에 있는 단원은 ELEM_UNITS·SEC_UNITS의 sensors 사용)
 function recommendSensorsByName(unitName) {
   const set = [];
   for (const [re, keys] of SENSOR_RULES) {

@@ -137,7 +137,8 @@ aside .side { position: static; }
 .chip-btn:hover { border-color: #93c5fd; }
 .chip-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 .units { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-.unit-group { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: var(--primary); margin-top: 6px; }
+.subj-kind + .subj-kind { margin-top: 10px; }
+.subj-kind > span { display: block; font-size: 13px; font-weight: 700; color: var(--primary); margin-bottom: 4px; }
 .unit-btn { display: flex; align-items: center; gap: 10px; text-align: left; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; padding: 11px 12px; cursor: pointer; font-weight: 500; }
 .unit-btn:hover { border-color: #93c5fd; background: #fafcff; }
 .unit-btn.on { border-color: var(--primary); background: var(--primary-soft); color: #1e3a8a; font-weight: 700; }
@@ -298,6 +299,9 @@ aside .side { position: static; }
 .les-sensor, .les-sensor-inline { font-size: 11.5px; font-weight: 700; color: #0f766e; background: #ccfbf1; border-radius: 99px; padding: 1px 8px; white-space: nowrap; }
 .les-std { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .les-help { margin: 10px 0 0; }
+/* 중·고 학습 내용은 문장이 길어 센서·성취기준 표시를 아래 줄에 둠 */
+.lessons.long .lesson-btn { grid-template-columns: 36px 1fr; }
+.lessons.long .les-tags { grid-column: 2; justify-content: flex-start; align-items: center; }
 @media (max-width: 640px) {
   .lesson-btn { grid-template-columns: 40px 1fr; }
   .les-tags { grid-column: 2; justify-content: flex-start; }
@@ -313,6 +317,7 @@ aside .side { position: static; }
 .up-no { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 13px; margin-right: 8px; vertical-align: 2px; }
 .field-chip { display: inline-block; font-size: 12px; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 12%, white); border-radius: 99px; padding: 2px 10px; }
 .up-sec { margin-top: 16px; }
+.act-list { margin: 0; padding-left: 18px; font-size: 14px; color: var(--ink2); display: grid; gap: 4px; }
 .up-label { font-size: 13.5px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
 .up-label small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
 .tag em { font-style: normal; opacity: .7; font-weight: 500; }

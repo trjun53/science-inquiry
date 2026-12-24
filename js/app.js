@@ -216,7 +216,7 @@ function renderHeader() {
   let ctx;
   if (onHome()) ctx = '탐구 방식을 고르세요';
   else if (isFree()) ctx = ['자유 탐구', gradeLabel(), state.free.topic.trim()].filter(Boolean).join(' · ');
-  else ctx = unitName() ? [m.level, m.grade, m.semester, (m.group && m.group !== '과학' ? `[${m.group}] ` : '') + unitName(), lessonLabel()].filter(Boolean).join(' · ') : '수업을 선택하세요';
+  else ctx = unitName() ? [courseText(), unitName(), lessonLabel()].filter(Boolean).join(' · ') : '수업을 선택하세요';
   $('#context').textContent = ctx;
 }
 
@@ -263,7 +263,7 @@ function viewHome() {
     <p>어떤 탐구를 할까요? 탐구 방식을 골라 시작해요.</p>
   </section>
   <div class="track-grid">
-    ${card('curriculum', '교육과정 속 과학 탐구', '교과서 단원과 차시를 고르면, 그 차시에 맞춘 디지털 센서 실험으로 탐구해요.', CUR_STEPS.slice(1).map(x => x.title), '교')}
+    ${card('curriculum', '교육과정 속 과학 탐구', '초·중·고 교과서의 단원과 차시(학습 내용)를 고르면, 성취기준에 맞춘 디지털 센서 탐구를 할 수 있어요.', CUR_STEPS.slice(1).map(x => x.title), '교')}
     ${card('free', '자유 탐구', '내가 궁금한 주제를 AI 탐구 주제 도우미와 함께 정하고, 이론적 배경을 조사해 깊이 있게 탐구해요.', FREE_STEPS.map(x => x.title), '자')}
   </div>`;
 }
@@ -451,41 +451,47 @@ function viewTheory() {
 
 /* 0. 수업 선택 (첫 화면) */
 const isElem = () => state.meta.level === '초등학교';
+const isHigh = () => state.meta.level === '고등학교';
+// 초등은 학기, 고등학교는 과목으로 나누고 중학교는 학년만 씀
+const courseHead = () => (isElem() ? '학교급·학년·학기' : isHigh() ? '학교급·학년·과목' : '학교급·학년');
+const courseText = () => { const m = state.meta; return [m.level, m.grade, isElem() ? m.semester : isHigh() ? m.group : ''].filter(Boolean).join(' '); };
+// 초등 자료는 차시, 중·고 자료는 단원별 학습 내용으로 정리되어 있음
+const lessonWord = () => (isSecondary(state.meta) ? '학습 내용' : '차시');
 function viewSetup() {
   const m = state.meta;
-  const levels = Object.keys(CURRICULUM);
-  const grades = m.level ? Object.keys(CURRICULUM[m.level]) : [];
-  const sems = m.level && m.grade && CURRICULUM[m.level][m.grade] ? Object.keys(CURRICULUM[m.level][m.grade]) : [];
-  const groups = sems.includes(m.semester) ? CURRICULUM[m.level][m.grade][m.semester] : [];
   const choice = (action, items, current, cls = '') => items.map(v => `<button class="chip-btn ${cls} ${v === current ? 'on' : ''}" data-action="${action}" data-value="${esc(v)}">${esc(v)}</button>`).join('');
   const custom = m.customUnit.trim();
-  const unitBtn = (group, u, no, std) => {
-    const info = std && ELEM_UNITS.find(e => e.std === std);
-    const on = !custom && (std ? m.std === std : (m.unit === u && m.group === group));
-    const f = info && FIELDS[info.field];
-    const sensorCount = info && info.sensors.length;
-    return `<button class="unit-btn ${on ? 'on' : ''}" data-action="setUnit" data-group="${esc(group)}" data-value="${esc(u)}" data-std="${std || ''}">
-      <span class="unit-no">${no}</span>
-      <span class="unit-text"><span class="unit-name">${esc(u)}</span>
-      ${f ? `<span class="unit-meta"><i style="background:${f.color}"></i>${f.name}${sensorCount ? ' · <b class="has-sensor">센서 탐구</b>' : ''}</span>` : ''}</span>
+  const picked = !custom && m.std ? textbookUnit(m) : null;
+  const unitBtn = (u, i) => {
+    const on = picked && picked.std === u.std && picked.name === u.name;
+    const f = FIELDS[u.info.field];
+    return `<button class="unit-btn ${on ? 'on' : ''}" data-action="setUnit" data-group="${esc(isHigh() ? m.group : '과학')}" data-value="${esc(u.name)}" data-std="${u.std}">
+      <span class="unit-no">${u.order || i + 1}</span>
+      <span class="unit-text"><span class="unit-name">${esc(u.name)}</span>
+      <span class="unit-meta"><i style="background:${f.color}"></i>${f.name}${u.info.sensors.length ? ' · <b class="has-sensor">센서 탐구</b>' : ''}</span></span>
     </button>`;
   };
-  // 4. 교과서: 초등은 출판사별 지도서 자료가 있음
-  let pubHtml = '<span class="muted">학기를 먼저 선택하세요</span>';
-  if (m.semester && isElem()) {
-    pubHtml = `<div class="chips">${publishersFor(m.grade, m.semester).map(p => `<button class="chip-btn ${m.publisher === p ? 'on' : ''}" data-action="setPublisher" data-value="${esc(p)}">${esc(p)}</button>`).join('')}</div>`;
-  } else if (m.semester) {
-    pubHtml = '<span class="muted">중·고등학교는 교과서별 자료가 없어요. 바로 단원을 고르세요.</span>';
-  }
-  const unitsReady = m.semester && (!isElem() || m.publisher);
-  let unitsHtml = `<span class="muted">${m.semester && isElem() ? '교과서를 먼저 선택하세요' : '학기를 먼저 선택하세요'}</span>`;
-  if (unitsReady && isElem()) {
-    unitsHtml = textbookUnits(m.grade, m.semester, m.publisher).map((u, i) => unitBtn('과학', u.name, u.order || i + 1, u.std)).join('');
-  } else if (unitsReady) {
-    unitsHtml = groups.map(g => `
-      ${groups.length > 1 || g.group !== '과학' ? `<div class="unit-group">${esc(g.group)}</div>` : ''}
-      ${g.units.map((u, i) => unitBtn(g.group, u, i + 1, '')).join('')}`).join('');
-  }
+  const muted = t => `<span class="muted">${t}</span>`;
+  const ready = courseReady(m);
+  const pubs = publishersFor(m);
+  const needCourse = !m.level ? '학교급을 먼저 선택하세요' : !m.grade ? '학년을 먼저 선택하세요' : isHigh() ? '과목을 먼저 선택하세요' : '학기를 먼저 선택하세요';
+  const pubHtml = ready ? `<div class="chips">${choice('setPublisher', pubs, m.publisher)}</div>` : muted(needCourse);
+  const unitsReady = ready && pubs.includes(m.publisher);
+  const unitsHtml = unitsReady ? textbookUnits(m).map(unitBtn).join('') : muted(ready ? '교과서를 먼저 선택하세요' : needCourse);
+  const subjectHtml = m.grade ? highSubjects(m.grade).map(k => `<div class="subj-kind"><span>${k.kind}</span><div class="chips">${choice('setSubject', k.names, m.group)}</div></div>`).join('') : muted(needCourse);
+  // 학교급마다 고르는 순서: [이름, 제목, 고를 수 있는지, 내용]
+  const rows = [
+    ['level', '학교급', true, `<div class="chips">${choice('setLevel', Object.keys(LEVELS), m.level, 'lg')}</div>`],
+    ['grade', '학년', m.level, `<div class="chips">${m.level ? choice('setGrade', LEVELS[m.level], m.grade) : muted('학교급을 먼저 선택하세요')}</div>`],
+    isHigh() ? ['subject', '과목', m.grade, `<div>${subjectHtml}</div>`]
+      : m.level === '중학교' ? null : ['semester', '학기', m.grade, `<div class="chips">${m.grade ? choice('setSemester', SEMESTERS, m.semester) : muted('학년을 먼저 선택하세요')}</div>`],
+    ['publisher', '교과서', ready, pubHtml],
+    ['unit', '단원', unitsReady, `<div class="units">
+          ${unitsHtml}
+          ${unitsReady ? `<label class="field custom-unit"><span>목록에 없나요? 단원명 직접 입력</span><input data-bind="meta.customUnit" value="${esc(m.customUnit)}" placeholder="예: 2. 전기와 자기"></label>` : ''}
+        </div>`],
+    ['lesson', lessonWord(), unitName(), `<div id="lessonBox">${unitName() ? lessonPicker() : muted('단원을 먼저 선택하세요')}</div>`],
+  ].filter(Boolean);
 
   return `
   <section class="hero">
@@ -497,66 +503,74 @@ function viewSetup() {
       <div class="sel-row mode-row"><h3>탐구 방식</h3>
         <div id="groupBox">${groupBoxHtml()}</div>
       </div>
-      <div class="sel-row" data-row="level"><h3><b>1</b> 학교급</h3><div class="chips">${choice('setLevel', levels, m.level, 'lg')}</div></div>
-      <div class="sel-row ${m.level ? '' : 'disabled'}" data-row="grade"><h3><b>2</b> 학년</h3><div class="chips">${m.level ? choice('setGrade', grades, m.grade) : '<span class="muted">학교급을 먼저 선택하세요</span>'}</div></div>
-      <div class="sel-row ${m.grade ? '' : 'disabled'}" data-row="semester"><h3><b>3</b> 학기</h3><div class="chips">${m.grade ? choice('setSemester', sems, m.semester) : '<span class="muted">학년을 먼저 선택하세요</span>'}</div></div>
-      <div class="sel-row ${m.semester ? '' : 'disabled'}" data-row="publisher"><h3><b>4</b> 교과서</h3>${pubHtml}</div>
-      <div class="sel-row ${unitsReady ? '' : 'disabled'}" data-row="unit"><h3><b>5</b> 단원</h3>
-        <div class="units">
-          ${unitsHtml}
-          ${unitsReady ? `<label class="field custom-unit"><span>목록에 없나요? 단원명 직접 입력</span><input data-bind="meta.customUnit" value="${esc(m.customUnit)}" placeholder="예: 2. 전기와 자기"></label>` : ''}
-        </div>
-      </div>
-      <div class="sel-row ${unitName() ? '' : 'disabled'}" data-row="lesson"><h3><b>6</b> 차시</h3>
-        <div id="lessonBox">${unitName() ? lessonPicker() : '<span class="muted">단원을 먼저 선택하세요</span>'}</div>
-      </div>
+      ${rows.map(([key, title, on, html], i) => `<div class="sel-row ${on ? '' : 'disabled'}" data-row="${key}"><h3><b>${i + 1}</b> ${title}</h3>${html}</div>`).join('\n      ')}
       <p class="note">${isElem()
         ? '※ 초등은 2022 개정 교육과정 성취기준과 교과서별 지도서 자료(source 폴더)를 바탕으로 합니다. 센서 표시와 탐구 예시는 해당 학년 교육과정 범위 안의 활동만 골랐어요.'
-        : '※ 2022 개정 교육과정 기준 단원입니다. 검정 교과서마다 단원명·학기 배치가 다를 수 있어요.'}</p>
+        : isSecondary(m)
+          ? `※ 2022 개정 교육과정 성취기준과 교과서별 자료(source 폴더)를 바탕으로 합니다. 센서 표시와 탐구 예시는 교육과정의 탐구 활동과 성취기준에 맞춰 골랐어요.`
+          : '※ 2022 개정 교육과정을 바탕으로 합니다. 학교급부터 차례로 고르세요.'}</p>
     </section>
     <aside class="card unit-panel" id="unitPanel">${unitPanel()}</aside>
   </div>`;
 }
 
-/* 5. 차시 선택 */
+// 다른 학년·학기·과목으로 바꿨을 때, 그 교과서가 없으면 교과서 선택을 비움
+function dropPublisher() {
+  const m = state.meta;
+  if (courseReady(m) && m.publisher && !publishersFor(m).includes(m.publisher)) m.publisher = '';
+}
+
+/* 차시(학습 내용) 선택 */
 const NO_LESSON = { standards: [], lessonNo: 0, lesson: '', customLesson: '' };
 const lessonLabel = () => {
   const m = state.meta;
   if (m.customLesson && m.customLesson.trim()) return m.customLesson.trim();
-  return m.lesson ? `${m.lessonNo}${currentTextbook() && currentTextbook().kind === 'goals' ? '번 활동' : '차시'} · ${m.lesson}` : '';
+  if (!m.lesson) return '';
+  if (isSecondary(m)) return `${m.lessonNo}. ${m.lesson}`;
+  return `${m.lessonNo}${currentTextbook() && currentTextbook().kind === 'goals' ? '번 활동' : '차시'} · ${m.lesson}`;
 };
-const currentTextbook = () => (unitInfo() && state.meta.publisher ? textbookUnit(state.meta.grade, state.meta.semester, state.meta.publisher, state.meta.std) : null);
+const currentTextbook = () => (unitInfo() ? textbookUnit(state.meta) : null);
+// 단원 번호: 중·고는 교과서의 단원 순서, 초등은 성취기준 영역 번호
+const unitNo = () => { const info = unitInfo(), tb = info && isSecondary(state.meta) ? currentTextbook() : null; return tb ? tb.order : info ? info.no : ''; };
 function lessonPicker() {
   const m = state.meta;
   const info = unitInfo();
   const tb = currentTextbook();
-  const customInput = `<label class="field custom-unit"><span>차시명을 직접 입력</span><input data-bind="meta.customLesson" value="${esc(m.customLesson || '')}" placeholder="예: 5/9차시 전자석의 세기 비교하기"></label>`;
+  const sec = isSecondary(m);
+  const customInput = `<label class="field custom-unit"><span>${sec ? '학습 내용을' : '차시명을'} 직접 입력</span><input data-bind="meta.customLesson" value="${esc(m.customLesson || '')}" placeholder="${sec ? '예: 용수철의 탄성력 측정하기' : '예: 5/9차시 전자석의 세기 비교하기'}"></label>`;
   if (info && !tb) {
-    return `<p class="muted">4번에서 <b>교과서</b>를 고르면 그 교과서 지도서의 차시가 나타나요.</p>${customInput}`;
+    return `<p class="muted">위에서 <b>교과서</b>를 고르면 그 교과서 ${sec ? '단원의 학습 내용이' : '지도서의 차시가'} 나타나요.</p>${customInput}`;
   }
   const lessons = lessonsFor(tb);
   const custom = (m.customLesson || '').trim();
   const isGoals = tb && tb.kind === 'goals';
   const sensorN = lessons.filter(l => l.sensors.length).length;
+  const sensorMark = '<b class="les-sensor-inline">센서</b>';
+  const help = !tb ? `성취기준 자료가 없는 단원이라 디지털 센서 탐구 수업의 기본 ${sec ? '흐름을' : '차시 구성을'} 보여 줘요.`
+    : sec ? `${esc(m.publisher)} 교과서·지도서의 단원 학습 내용입니다. ${sensorN ? `${sensorMark} 표시가 있는 ${sensorN}개는 디지털 센서로 탐구할 수 있어요.` : '이 단원은 관찰·조사·모형 중심이라 센서 탐구 표시가 없어요.'} 성취기준 코드는 학습 내용과 가장 가까운 것을 자동으로 연결했어요. 다르면 단원 정보에서 바꿔 주세요.`
+    : `${esc(m.publisher)} 지도서의 ${isGoals ? '단원 학습 목표(차시명 대신 학습 활동으로 정리된 자료)' : '차시명'}입니다. ${sensorN ? `${sensorMark} 표시가 있는 ${sensorN}개 차시는 이 학년 교육과정 범위 안에서 디지털 센서로 탐구할 수 있어요.` : '이 단원은 관찰·조사·모형 중심이라 센서 탐구 차시가 없어요.'} 성취기준 코드는 차시명과 가장 가까운 것을 자동으로 연결했어요.`;
   return `
-    <div class="lessons">${lessons.map(l => `
+    <div class="lessons ${sec ? 'long' : ''}">${lessons.map(l => `
       <button class="lesson-btn ${!custom && m.lesson === l.title ? 'on' : ''} ${l.sensors.length ? 'sensor' : ''}" data-action="setLesson" data-no="${l.no}" data-value="${esc(l.title)}" data-std="${l.std}" data-sensor="${l.sensors[0] || ''}" data-exp="${l.exp}">
-        <span class="les-no">${l.no}<small>${isGoals ? '활동' : '차시'}</small></span>
+        <span class="les-no">${l.no}${sec ? '' : `<small>${isGoals ? '활동' : '차시'}</small>`}</span>
         <span class="les-title">${esc(l.title)}</span>
         <span class="les-tags">${l.sensors.map(s => `<span class="les-sensor">${SENSOR_TYPES[s].name} 센서</span>`).join('')}${l.std ? `<span class="les-std">${l.std}</span>` : ''}</span>
       </button>`).join('')}</div>
-    <p class="muted small les-help">${tb
-      ? `${esc(m.publisher)} 지도서의 ${isGoals ? '단원 학습 목표(차시명 대신 학습 활동으로 정리된 자료)' : '차시명'}입니다. ${sensorN ? `<b class="les-sensor-inline">센서</b> 표시가 있는 ${sensorN}개 차시는 이 학년 교육과정 범위 안에서 디지털 센서로 탐구할 수 있어요.` : '이 단원은 관찰·조사·모형 중심이라 센서 탐구 차시가 없어요.'} 성취기준 코드는 차시명과 가장 가까운 것을 자동으로 연결했어요.`
-      : '성취기준 자료가 없는 단원이라 디지털 센서 탐구 수업의 기본 차시 구성을 보여 줘요.'}</p>
+    <p class="muted small les-help">${help}</p>
     ${customInput}`;
 }
 
 /* 첫 화면 오른쪽: 선택한 단원 정보 */
-const unitInfo = () => (isElem() && !state.meta.customUnit.trim() && state.meta.std ? ELEM_UNITS.find(u => u.std === state.meta.std) || null : null);
+const unitInfo = () => (!state.meta.customUnit.trim() && state.meta.std ? unitByStd(state.meta.std) : null);
 const recSensors = () => (isFree() ? [] : unitInfo() ? unitInfo().sensors.slice() : (isElem() ? [] : recommendSensorsByName(unitName())));
 function exampleQuestions() {
   if (isFree()) return [];
   const info = unitInfo();
+  if (info && isSecondary(state.meta)) {
+    // 고른 학습 내용에 맞는 예시를 앞에 보여 줌
+    const fit = e => state.meta.lesson && e.match.test(state.meta.lesson);
+    return [...info.examples.filter(fit), ...info.examples.filter(e => !fit(e))].map(e => ({ q: e.q, sensor: e.sensors[0], exp: '' }));
+  }
   if (info) return experimentsFor(info.std).map(e => ({ q: e.question, sensor: e.sensors[0], exp: e.id }));
   if (isElem()) return [];
   return recSensors().map(k => ({ q: EXAMPLE_QUESTIONS[k], sensor: k, exp: '' }));
@@ -588,7 +602,7 @@ function unitPanel() {
     return `<h3>단원 정보</h3>
       <ol class="guide-steps">
         <li><b>학교급</b>과 <b>학년</b>을 고르세요.</li>
-        <li><b>학기</b>를 고르면 그 학기 단원이 나타나요. 초등은 <b>교과서</b>도 골라 주세요.</li>
+        <li>초등학교는 <b>학기</b>, 고등학교는 <b>과목</b>을 고르고, <b>교과서</b>를 고르면 단원이 나타나요.</li>
         <li><b>단원</b>을 고르면 성취기준, 추천 센서, 센서 탐구 예시가 여기에 표시돼요.</li>
       </ol>`;
   }
@@ -600,22 +614,24 @@ function unitPanel() {
   const examples = exampleQuestions();
   return `
     <div class="up-head">
-      <div class="muted small">${esc([m.level, m.grade, m.semester, info && m.publisher].filter(Boolean).join(' · '))}</div>
-      <h3>${info ? `<span class="up-no">${info.no}</span>` : ''}${esc(unitName())}</h3>
+      <div class="muted small">${esc([courseText(), info && m.publisher].filter(Boolean).join(' · '))}</div>
+      <h3>${info ? `<span class="up-no">${unitNo()}</span>` : ''}${esc(unitName())}</h3>
       ${f ? `<span class="field-chip" style="--c:${f.color}">${f.name}</span>` : ''}
     </div>
     ${stds.length ? `
-      <div class="up-sec"><div class="up-label">성취기준 <small>이번 차시에 해당하는 것을 골라요 (보고서에 들어가요)</small></div>
+      <div class="up-sec"><div class="up-label">성취기준 <small>이번 ${lessonWord()}에 해당하는 것을 골라요 (보고서에 들어가요)</small></div>
         <div class="std-list">${stds.map(s => `
           <div class="std ${picked.includes(s.code) ? 'on' : ''}">
             <label><input type="checkbox" data-action="toggleStd" value="${s.code}" ${picked.includes(s.code) ? 'checked' : ''}>
             <span><span class="std-code">[${s.code}]</span> ${esc(s.text)}</span></label>
             ${s.note ? `<details class="std-note"><summary>해설</summary>${esc(s.note)}</details>` : ''}
           </div>`).join('')}</div>
-      </div>` : `<p class="note">${info ? '' : '중·고등학교와 직접 입력한 단원은 성취기준 자료가 없어 단원명만 사용합니다.'}</p>`}
-    <div class="up-sec"><div class="up-label">추천 센서${info ? ' <small>이 학년 교육과정 범위 안에서 쓸 수 있는 센서</small>' : ''}</div>
+      </div>` : `<p class="note">${info ? '' : '직접 입력한 단원은 성취기준 자료가 없어 단원명만 사용합니다.'}</p>`}
+    ${info && (info.activities || []).length ? `<div class="up-sec"><div class="up-label">교육과정 탐구 활동 <small>교육과정에 제시된 활동</small></div>
+      <ul class="act-list">${info.activities.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
+    <div class="up-sec"><div class="up-label">추천 센서${info ? ` <small>${isSecondary(m) ? '이 단원의 탐구에 쓸 수 있는 센서' : '이 학년 교육과정 범위 안에서 쓸 수 있는 센서'}</small>` : ''}</div>
       ${rec.length ? `<div class="tags">${rec.map(k => `<span class="tag">${SENSOR_TYPES[k].name} <em>${SENSOR_TYPES[k].unit}</em></span>`).join('')}</div>`
-        : '<p class="muted small">관찰·조사·모형 중심 단원이라 이 학년 범위에서 알맞은 센서 탐구가 없어요. 필요하면 실험 설계에서 센서를 직접 골라 주세요.</p>'}
+        : `<p class="muted small">관찰·조사·모형 중심 단원이라 ${isSecondary(m) ? '' : '이 학년 범위에서 '}알맞은 센서 탐구가 없어요. 필요하면 실험 설계에서 센서를 직접 골라 주세요.</p>`}
     </div>
     ${examples.length ? `<div class="up-sec"><div class="up-label">센서 탐구 예시 <small>누르면 이 질문으로 예상하기를 시작해요</small></div>
       <div class="examples">${examples.map(e => `<button class="example" data-action="startWithExample" data-value="${esc(e.q)}" data-sensor="${e.sensor}" data-exp="${e.exp}">${e.sensor ? `<span class="tag">${SENSOR_TYPES[e.sensor].name}</span>` : ''}${esc(e.q)}</button>`).join('')}</div></div>` : ''}`;
@@ -702,7 +718,7 @@ function viewQuestion() {
   return `
   <section class="page-head"><h2>예상하기</h2><p>${free ? '탐구 주제로 탐구 질문을 만들고, 결과를 예상해 가설을 세우거나 연구 문제를 정해요.' : '실험하기 전에 결과를 예상해 보고, 탐구 질문과 나의 예상(가설)을 세워요.'}</p>
     ${free && state.free.topic.trim() ? `<div class="qbanner">탐구 주제: ${esc(state.free.topic.trim())}</div>` : ''}
-    ${lessonLabel() ? `<div class="qbanner">이번 차시: ${esc(lessonLabel())}</div>` : ''}${expPicker}</section>
+    ${lessonLabel() ? `<div class="qbanner">이번 ${lessonWord()}: ${esc(lessonLabel())}</div>` : ''}${expPicker}</section>
   <div class="two-col stack">
     <div>
       ${first}
@@ -725,7 +741,7 @@ function viewQuestion() {
       </section>
     </div>
     <aside class="card side">
-      ${stds.length ? `<h3>이번 차시 성취기준</h3><div class="std-mini">${stds.map(s => `<p><b>[${s.code}]</b> ${esc(s.text)}</p>`).join('')}</div>` : ''}
+      ${stds.length ? `<h3>이번 ${lessonWord()}의 성취기준</h3><div class="std-mini">${stds.map(s => `<p><b>[${s.code}]</b> ${esc(s.text)}</p>`).join('')}</div>` : ''}
       <h3>좋은 탐구 질문 점검</h3>
       <div class="checklist">${QUESTION_CHECKS.map(([k, t]) => `<label class="check"><input type="checkbox" data-bind="question.checks.${k}" ${state.question.checks[k] ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
       <div class="tipbox"><strong>도움말</strong><p>“왜?”로 묻는 질문보다 “~에 따라 ~은 어떻게 달라질까?”처럼 <b>측정할 수 있는</b> 질문이 탐구하기 좋아요.</p></div>
@@ -1283,9 +1299,9 @@ function viewReport() {
       <div class="r-kicker">${free ? '디지털 센서 기반 자유 탐구 보고서' : '디지털 센서 기반 과학 탐구 보고서'}</div>
       <h1>${esc(m.topic || (free ? f.topic : '') || q.question || unitName() || '과학 탐구 보고서')}</h1>
       <table class="r-info"><tbody>
-        <tr><th>${free ? '학년' : '학교급·학년·학기'}</th><td>${esc([m.level, m.grade, free ? '' : m.semester].filter(Boolean).join(' '))}</td><th>날짜</th><td>${esc(m.date)}</td></tr>
-        ${free ? `<tr><th>탐구 유형</th><td colspan="3">자유 탐구</td></tr><tr><th>탐구 주제</th><td colspan="3">${has(f.topic) ? esc(f.topic) : blankTxt}</td></tr>` : `<tr><th>단원</th><td colspan="3">${info ? `(${info.no}) ` : ''}${esc((m.group && m.group !== '과학' ? `[${m.group}] ` : '') + unitName())}</td></tr>
-        ${lessonLabel() ? `<tr><th>차시</th><td colspan="3">${esc(lessonLabel())}</td></tr>` : ''}`}
+        <tr><th>${free ? '학년' : courseHead()}</th><td>${esc(free ? [m.level, m.grade].filter(Boolean).join(' ') : courseText())}</td><th>날짜</th><td>${esc(m.date)}</td></tr>
+        ${free ? `<tr><th>탐구 유형</th><td colspan="3">자유 탐구</td></tr><tr><th>탐구 주제</th><td colspan="3">${has(f.topic) ? esc(f.topic) : blankTxt}</td></tr>` : `<tr><th>단원</th><td colspan="3">${info ? `(${unitNo()}) ` : ''}${esc(unitName())}</td></tr>
+        ${lessonLabel() ? `<tr><th>${lessonWord()}</th><td colspan="3">${esc(lessonLabel())}</td></tr>` : ''}`}
         ${Object.keys(m.members || {}).length ? `<tr><th>모둠 탐구</th><td colspan="3">모둠원 ${Object.keys(m.members).length}명이 함께 탐구함${inGroup() ? ` <span class="muted">· 모둠 코드 ${esc(state.group.code)}</span>` : ''}</td></tr>` : ''}
         ${stds.length ? `<tr><th>성취기준</th><td colspan="3">${stds.map(s => `<div>[${s.code}] ${esc(s.text)}</div>`).join('')}</td></tr>` : ''}
       </tbody></table>
@@ -2069,7 +2085,7 @@ const actions = {
   chatClear: async () => { if (!(await askConfirm('탐구 도우미와 나눈 대화를 지울까요?', { ok: '지우기', danger: true }))) return; state.chat = []; save(); renderChat(); },
   prev: () => { state.step = Math.max(0, state.step - 1); save(); render(); },
   next: () => {
-    if (state.step === 0 && !isFree() && !unitName()) return toast('학교급·학년·학기·단원을 선택하세요.', 'warn');
+    if (state.step === 0 && !isFree() && !unitName()) return toast(`학교급·학년·${isHigh() ? '과목·' : state.meta.level === '중학교' ? '' : '학기·'}교과서·단원을 선택하세요.`, 'warn');
     if (state.step === 0 && isFree() && !state.free.topic.trim()) return toast('탐구 주제를 먼저 정해요. [나의 탐구 계획]에 탐구 주제를 써 주세요.', 'warn');
     if (blockedBefore(state.step + 1)) return;
     prefillFree();
@@ -2170,14 +2186,22 @@ const actions = {
   setGrade: async el => {
     groupPresence('setup:grade');
     if (el.dataset.value === state.meta.grade || !(await startNewInquiry())) return;
-    Object.assign(state.meta, { grade: el.dataset.value, semester: '', unit: '', std: '', group: '', ...NO_LESSON }); save(); render();
+    Object.assign(state.meta, { grade: el.dataset.value, semester: '', unit: '', std: '', group: '', ...NO_LESSON }); dropPublisher(); save(); render();
   },
   setSemester: async el => {
     groupPresence('setup:semester');
     const m = state.meta;
     if (el.dataset.value === m.semester || !(await startNewInquiry())) return;
     Object.assign(m, { semester: el.dataset.value, unit: '', std: '', group: '', ...NO_LESSON });
-    if (m.publisher && !publishersFor(m.grade, m.semester).includes(m.publisher)) m.publisher = '';
+    dropPublisher();
+    save(); render();
+  },
+  setSubject: async el => {
+    groupPresence('setup:subject');
+    const m = state.meta;
+    if (el.dataset.value === m.group || !(await startNewInquiry())) return;
+    Object.assign(m, { group: el.dataset.value, semester: '', unit: '', std: '', ...NO_LESSON });
+    dropPublisher();
     save(); render();
   },
   setPublisher: async el => {
@@ -2187,8 +2211,8 @@ const actions = {
     m.publisher = el.dataset.value;
     // 같은 단원을 고른 상태면 그 교과서의 단원명으로 바꾸고 차시는 다시 고르게 함
     if (m.std) {
-      const tb = m.publisher && textbookUnit(m.grade, m.semester, m.publisher, m.std);
-      m.unit = tb ? tb.name : (ELEM_UNITS.find(u => u.std === m.std) || {}).name || m.unit;
+      const tb = textbookUnit(m);
+      m.unit = tb ? tb.name : (unitByStd(m.std) || {}).name || m.unit;
       Object.assign(m, { lessonNo: 0, lesson: '' });
     }
     save(); render();
@@ -2196,7 +2220,7 @@ const actions = {
   setUnit: async el => {
     groupPresence('setup:unit');
     const m = state.meta;
-    const changed = (m.std || m.unit) !== (el.dataset.std || el.dataset.value) || m.customUnit.trim();
+    const changed = !el.classList.contains('on') || m.customUnit.trim();
     if (!changed) return;
     if (!(await startNewInquiry())) return;
     Object.assign(m, NO_LESSON);
@@ -2522,7 +2546,7 @@ function onBind(el) {
     if (v.trim()) document.querySelectorAll('.unit-btn.on').forEach(b => b.classList.remove('on'));
     const p = $('#unitPanel'); if (p) p.innerHTML = unitPanel();
     const lb = $('#lessonBox'); if (lb && !lb.contains(el)) lb.innerHTML = unitName() ? lessonPicker() : '<span class="muted">단원을 먼저 선택하세요</span>';
-    document.querySelectorAll('.sel-row').forEach((r, i) => { if (i === 5) r.classList.toggle('disabled', !unitName()); });
+    const lr = document.querySelector('.sel-row[data-row="lesson"]'); if (lr) lr.classList.toggle('disabled', !unitName());
   }
   if (path === 'meta.customLesson') {
     renderHeader();
