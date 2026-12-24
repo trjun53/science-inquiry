@@ -16,4 +16,4 @@ new_sqlite_classes = ["GroupRoom"]
 
 [vars]
 # 이 주소에서 온 요청만 받음 (쉼표로 구분)
-ALLOWED_ORIGINS = "https://trjun53.github.io,http://localhost:8080,http://127.0.0.1:8080"
+ALLOWED_ORIGINS = "https://trjun53.github.io,https://science-inquiry.vercel.app,http://localhost:8080,http://127.0.0.1:8080"
