@@ -1,5 +1,5 @@
-// 교과서 실험·대체 실험 단계 불러오기 (중학교 과학, 고등학교 공통 과목)
-// - 실험 자료: js/experiments-m1.js ~ m3.js, experiments-is1.js·is2.js(통합과학), experiments-ex1.js·ex2.js(과학탐구실험)
+// 교과서 실험·대체 실험 단계 불러오기 (중학교 과학, 고등학교 공통·일반 선택·진로 선택 과목)
+// - 실험 자료: js/experiments-m1.js ~ m3.js, experiments-is1.js·is2.js(통합과학), experiments-ex1.js·ex2.js(과학탐구실험), 고2 과목은 아래 TEXT_EXP_SUBJECTS의 이름
 //   (source/build-text-experiments.py로 자동 생성). 용량이 커서 그 학년·과목을 고를 때만 불러옴
 // - 교과서·지도서에 실제로 실린 실험만 있음. 실험이 없는 학습 내용에는 불러오기 단추가 나타나지 않음
 const TEXT_EXPS = {};       // { m1: [실험, …], … } — 자료 파일이 addTextExps()로 채움
@@ -8,7 +8,12 @@ const TEXT_EXP_FIELDS = ['id', 'kind', 'label', 'type', 'title', 'std', 'pub', '
 function addTextExps(key, rows) {
   TEXT_EXPS[key] = rows.map(r => Object.fromEntries(TEXT_EXP_FIELDS.map((f, i) => [f, r[i]])));
 }
-const TEXT_EXP_SUBJECTS = { '통합과학1': 'is1', '통합과학2': 'is2', '과학탐구실험1': 'ex1', '과학탐구실험2': 'ex2' }; // 실험 자료가 있는 고등학교 과목
+const TEXT_EXP_SUBJECTS = { // 실험 자료가 있는 고등학교 과목
+  '통합과학1': 'is1', '통합과학2': 'is2', '과학탐구실험1': 'ex1', '과학탐구실험2': 'ex2',
+  '물리학': 'ph', '화학': 'ch', '생명과학': 'bi', '지구과학': 'es',
+  '역학과 에너지': 'me', '전자기와 양자': 'eq', '물질과 에너지': 'mt', '화학 반응의 세계': 'rx',
+  '세포와 물질대사': 'ce', '생물의 유전': 'ge', '지구시스템과학': 'sy', '행성우주과학': 'pl',
+};
 const textExpKey = m => (m.level === '중학교' && gradeNum(m.grade) ? `m${gradeNum(m.grade)}` : m.level === '고등학교' ? TEXT_EXP_SUBJECTS[m.group] || '' : '');
 const APP_VERSION = ((document.currentScript || {}).src || '').split('?')[1] || '';
 function loadTextExps(key, done) {

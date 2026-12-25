@@ -604,7 +604,7 @@ function applyExperiment(id, quiet) {
   ui.runLabel = '';
   if (!quiet) toast(`'${e.title}' 실험으로 바꿨어요. 실험 설계가 이 실험 내용으로 채워졌어요.`);
 }
-/* 교과서 실험·대체 실험 단계 불러오기 (중학교, 고등학교 공통 과목). 기본은 학생이 직접 설계하고, 필요할 때만 골라서 불러옴 */
+/* 교과서 실험·대체 실험 단계 불러오기 (중학교, 고등학교). 기본은 학생이 직접 설계하고, 필요할 때만 골라서 불러옴 */
 const textExpReady = () => !isFree() && !state.meta.customUnit.trim() && !!state.meta.std && !!textExpKey(state.meta);
 function ensureTextExps(retry) {
   const key = isFree() ? '' : textExpKey(state.meta);
@@ -2165,11 +2165,11 @@ const actions = {
     state.step = to; save(); render();
   },
   closeNotice: () => { const n = $('#noticeModal'); if (n) n.remove(); flashChecklist(); },
-  home: async () => {
-    if (state.step !== 0) { state.step = 0; save(); render(); return; }
-    // 첫 화면에서 제목을 누르면 선택과 기록을 모두 지우고 새로 시작
-    if (hasInquiryContent() && !(await askConfirm('선택한 수업과 지금까지의 탐구 기록이 모두 지워집니다.\n(남겨 두려면 [취소]를 누르고 먼저 [파일 저장]을 하세요)', { title: '처음 상태로 되돌릴까요?', ok: '처음으로', danger: true }))) return;
-    if (inGroup() && !(await askConfirm('처음 상태로 되돌리면 이 기기는 모둠에서 나가요.', { title: '모둠 탐구 중이에요', ok: '나가고 처음으로', danger: true }))) return;
+  // 맨 위 사이트 이름: 고른 수업과 기록을 모두 지우고 첫 화면으로 (아래쪽 [← 처음 화면]은 기록을 두고 첫 화면만 보여 줌)
+  resetHome: async () => {
+    const group = inGroup();
+    if ((hasInquiryContent() || textExpEdited() || group) && !(await askConfirm(`처음 화면으로 돌아가 새로 시작해요. 선택한 수업과 지금까지의 탐구 기록이 모두 지워집니다.${group ? '\n모둠 탐구 중이라 이 기기는 모둠에서 나가요.' : ''}\n\n남겨 두려면 [취소]를 누르고 먼저 [파일 저장]을 하세요.`,
+      { title: '처음 화면으로 돌아갈까요?', ok: '지우고 처음으로', danger: true }))) return;
     groupLeave(true);
     if (driver && driver.connected) await driver.disconnect();
     clearTimeout(saveTimer);
@@ -2203,7 +2203,7 @@ const actions = {
     prefillFree();
     state.step = Math.min(STEPS.length - 1, state.step + 1); save(); render();
   },
-  // 첫 화면 · 탐구 방식 고르기
+  // 첫 화면 · 탐구 방식 고르기 (home은 기록을 그대로 두고 첫 화면만 보여 줌)
   home: () => { ui.home = true; render({ top: true }); },
   chooseTrack: async el => {
     const t = el.dataset.value;
