@@ -261,7 +261,9 @@ function lessonsFor(tb) {
   if (!tb) return DEFAULT_LESSONS.map((title, i) => ({ no: i + 1, title, std: '', sensors: [], exp: '' }));
   if (tb.links) {
     return tb.items.map((title, i) => ({ no: i + 1, title, std: tb.links[i] === '0' ? '' : `${tb.std}-0${tb.links[i]}`,
-      sensors: [...new Set(tb.info.examples.filter(e => e.match.test(title)).flatMap(e => e.sensors))], exp: '' }));
+      // 센서 표시: 센서 탐구 예시가 있거나, 이 학습 내용의 교과서·지도서 실험을 디지털 센서로 할 수 있는 경우
+      sensors: [...new Set([...tb.info.examples.filter(e => e.match.test(title)), ...textExpsOf(tb.pub, tb.std, i + 1)].flatMap(e => e.sensors))],
+      exps: ['book', 'alt'].map(k => textExpsOf(tb.pub, tb.std, i + 1, k).length), exp: '' }));
   }
   return tb.items
     .filter(t => !/^([^,]{1,12}, ){2,}[^,]{1,12}$/.test(t)) // '용해, 용액, 용매…' 같은 낱말 나열 제외

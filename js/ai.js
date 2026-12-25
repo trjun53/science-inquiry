@@ -68,8 +68,7 @@ function buildReportForAI() {
   add('측정 결과(종속 변인)', `${d.dv}${d.sensor && SENSOR_TYPES[d.sensor] ? ` / 사용 센서: ${SENSOR_TYPES[d.sensor].name}` : ''}`);
   add('준비물', (d.materials || '').replace(/\n/g, ', '));
   add('실험 과정', (d.procedure || []).filter(Boolean).map((s, i) => `${i + 1}) ${s}`).join(' '));
-  const safety = safetyList().filter((_, i) => d.safety['s' + i]);
-  add('확인한 안전 수칙', safety.join(' / '));
+  add('확인한 안전 수칙', checkedSafety().join(' / '));
 
   const oe = observeExp();
   if (oe) {

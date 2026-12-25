@@ -49,7 +49,6 @@ const BRAND_TIPS = {
   sim: ['실제 센서 없이 측정 흐름을 연습하는 가상 센서입니다.', '실험 설계에서 고른 측정 센서 종류에 맞는 그럴듯한 데이터가 만들어집니다.'],
   csv: ['SPARKvue, Graphical Analysis, 사이언스큐브 앱 등에서 내보낸 CSV 파일을 불러옵니다.', '첫 열(또는 "시간/Time" 열)을 시간으로, 나머지 열을 측정값으로 인식합니다.'],
 };
-const SAFETY_ITEMS = ['보안경·실험복 착용', '가열 기구 사용 시 화상 주의', '전기 회로는 전원을 끈 뒤 연결', '화학 약품은 냄새를 손으로 바람을 일으켜 맡기', '센서는 물기·충격에 주의', '실험 후 정리 정돈과 손 씻기'];
 const QUESTION_CHECKS = [
   ['testable', '실험으로 확인할 수 있는 질문인가요?'],
   ['variables', '다르게 할 것과 측정 결과가 드러나나요?'],
@@ -72,7 +71,7 @@ const newState = () => ({
   meta: { level: '', grade: '', semester: '', publisher: '', std: '', group: '', unit: '', customUnit: '', standards: [], lessonNo: 0, lesson: '', customLesson: '', topic: '', name: '', date: today(), members: {} },
   expId: '',
   question: { observation: '', pre: {}, preReason: '', qIv: '', qDv: '', question: '', hypothesis: '', checks: {} },
-  design: { iv: '', ivLevels: '', dv: '', sensor: '', controls: [''], materials: '', procedure: [''], intervalSec: 1, durationSec: 60, measureMode: 'auto', manualX: '', safety: {}, safetyItems: [], safetyNote: '', appliedExp: '', sensorAlias: ['', ''] },
+  design: { iv: '', ivLevels: '', dv: '', sensor: '', controls: [''], materials: '', procedure: [''], intervalSec: 1, durationSec: 60, measureMode: 'auto', manualX: '', safety: {}, safetyItems: [], safetyNote: '', appliedExp: '', textExp: '', sensorAlias: ['', ''] },
   data: { runs: [] },
   chat: [],
   result: { channel: '', channel2: '', axisRanges: {}, hidden: {}, analysis: '', facts: [], verdict: '', conclusion: '', error: '', reflection: '', wonder: [''], nextTopics: [''], ai: null },
@@ -107,12 +106,20 @@ function load() {
       if (st.design.materials) st.design.materials = st.design.materials.split(/\s*\n+\s*/).filter(Boolean).join(', ');
       // 예전 버전이 기본값으로 저장한 '개별 탐구'는 학생이 직접 고른 것이 아니므로 선택 안 함으로 되돌림
       if (st.group.mode === 'solo' && !st.group.picked && !st.group.code) st.group.mode = '';
+      fixOldSafety(st.design);
       // 탐구 방식을 나누기 전에 시작한 탐구는 교육과정 속 과학 탐구로 이어서 함
       if (!st.track && (st.meta.unit || st.meta.customUnit || st.step > 0)) st.track = 'curriculum';
       return st;
     }
   } catch (e) { /* ignore */ }
   return newState();
+}
+// 예전에는 모든 차시에 같은 안전 수칙 6개(s0~s5)를 보여 줌. 지금도 쓰는 두 수칙(센서 주의, 정리)의 확인만 옮기고 나머지는 지움
+function fixOldSafety(d) {
+  if ((d.safetyItems || []).length || !d.safety) return;
+  if (d.safety.s4) d.safety.sensor = true;
+  if (d.safety.s5) d.safety.tidy = d.safety.tidy0 = true;
+  Object.keys(d.safety).filter(k => /^s\d+$/.test(k)).forEach(k => delete d.safety[k]);
 }
 function deepMerge(base, over) {
   for (const k of Object.keys(over || {})) {
@@ -182,6 +189,7 @@ let renderedStep = null;
 const onHome = () => !state.track || !!ui.home;
 function render(opts = {}) {
   syncSteps();
+  ensureTextExps();
   const where = onHome() ? 'home' : `${state.track}:${state.step}`;
   const keep = !opts.top && renderedStep === where ? window.scrollY : null;
   renderHeader();
@@ -554,7 +562,7 @@ function lessonPicker() {
       <button class="lesson-btn ${!custom && m.lesson === l.title ? 'on' : ''} ${l.sensors.length ? 'sensor' : ''}" data-action="setLesson" data-no="${l.no}" data-value="${esc(l.title)}" data-std="${l.std}" data-sensor="${l.sensors[0] || ''}" data-exp="${l.exp}">
         <span class="les-no">${l.no}${sec ? '' : `<small>${isGoals ? '활동' : '차시'}</small>`}</span>
         <span class="les-title">${esc(l.title)}</span>
-        <span class="les-tags">${l.sensors.map(s => `<span class="les-sensor">${SENSOR_TYPES[s].name} 센서</span>`).join('')}${l.std ? `<span class="les-std">${l.std}</span>` : ''}</span>
+        <span class="les-tags">${l.sensors.map(s => `<span class="les-sensor">${SENSOR_TYPES[s].name} 센서</span>`).join('')}${l.exps && l.exps[0] ? '<span class="les-exp">교과서 실험</span>' : ''}${l.exps && l.exps[1] ? '<span class="les-exp alt">대체 실험</span>' : ''}${l.std ? `<span class="les-std">${l.std}</span>` : ''}</span>
       </button>`).join('')}</div>
     <p class="muted small les-help">${help}</p>
     ${customInput}`;
@@ -596,6 +604,88 @@ function applyExperiment(id, quiet) {
   ui.runLabel = '';
   if (!quiet) toast(`'${e.title}' 실험으로 바꿨어요. 실험 설계가 이 실험 내용으로 채워졌어요.`);
 }
+/* 교과서 실험·대체 실험 단계 불러오기 (중학교). 기본은 학생이 직접 설계하고, 필요할 때만 골라서 불러옴 */
+const textExpReady = () => !isFree() && !state.meta.customUnit.trim() && !!state.meta.std && !!textExpKey(state.meta);
+function ensureTextExps(retry) {
+  const key = isFree() ? '' : textExpKey(state.meta);
+  if (key && (retry || textExpState[key] !== 'fail')) loadTextExps(key, () => { if ($('#lessonBox') || $('#textExpCard')) render(); });
+}
+// 고른 학습 내용에 실린 실험만. 학습 내용을 고르지 않았으면 단원 전체
+function currentTextExps(kind = '') {
+  const m = state.meta;
+  if (!textExpReady() || !m.publisher) return [];
+  if ((m.customLesson || '').trim()) return textExpsOf(m.publisher, m.std, 0, kind);
+  return textExpsOf(m.publisher, m.std, m.lesson ? m.lessonNo : 0, kind);
+}
+const loadedTextExp = () => (state.design.textExp ? findTextExp(state.design.textExp) : null);
+const textExpMaterials = e => e.materials.join(', ');
+// 불러온 그대로가 아니라 학생이 쓰거나 고친 내용이 있는지
+function textExpEdited() {
+  const d = state.design, e = loadedTextExp(), steps = d.procedure.map(x => x.trim()).filter(Boolean);
+  if (!d.materials.trim() && !steps.length) return false;
+  return !e || d.materials.trim() !== textExpMaterials(e) || steps.join('\n') !== e.steps.join('\n');
+}
+function applyTextExp(e) {
+  const d = state.design;
+  Object.assign(d, { materials: textExpMaterials(e), procedure: e.steps.slice(), safetyItems: expSafety(e), safety: {}, textExp: e.id });
+  // 실험 조건(변인)은 학생이 직접 정하도록 그대로 둠
+  if (!e.sensors.length) return;
+  // 책에 측정 시간이 없으면 0(멈출 때까지 측정)
+  Object.assign(d, { sensor: e.sensors[0], intervalSec: e.interval || 1, durationSec: e.duration || 0 });
+}
+const textExpSensorTags = e => e.sensors.map(k => `<span class="les-sensor">${SENSOR_TYPES[k].name} 센서${e.sensorUse === 'swap' ? '로 바꿔 측정 가능' : ''}</span>`).join('');
+const TEXT_KIND = { book: '교과서 실험', alt: '대체 실험' };
+function textExpListHtml() {
+  const list = currentTextExps();
+  if (!list.length) return '';
+  const m = state.meta, where = m.lesson && !(m.customLesson || '').trim() ? '이 학습 내용' : '이 단원';
+  return `<div class="up-sec"><div class="up-label">${where}의 교과서·지도서 실험 <small>${esc(m.publisher)}에 실린 실험이에요. 실험 설계 단계에서 불러올 수 있어요.</small></div>
+      <ul class="exp-list">${list.map(e => `<li><span class="les-exp ${e.kind === 'alt' ? 'alt' : ''}">${TEXT_KIND[e.kind]}</span> ${esc(e.title)} <small>${esc(e.src)}</small>${textExpSensorTags(e)}</li>`).join('')}</ul></div>`;
+}
+function textExpCard() {
+  if (!textExpReady() || !state.meta.publisher) return '';
+  const st = textExpState[textExpKey(state.meta)];
+  if (st === 'fail') return `<section class="card exp-load" id="textExpCard"><p class="muted small">교과서 실험 자료를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p><button class="btn small" data-action="retryTextExps">다시 시도</button></section>`;
+  if (st !== 'ok') return '<section class="card exp-load" id="textExpCard"><p class="muted small">교과서 실험 자료를 불러오는 중이에요…</p></section>';
+  const n = { book: currentTextExps('book').length, alt: currentTextExps('alt').length };
+  const e = loadedTextExp();
+  if (!n.book && !n.alt && !e) return '';
+  const btn = k => (n[k] ? `<button class="btn ${k === 'alt' ? 'alt' : ''}" data-action="openTextExps" data-kind="${k}">${TEXT_KIND[k]} 단계 불러오기 <em>${n[k]}</em></button>` : '');
+  return `<section class="card exp-load" id="textExpCard">
+    <h3>실험 단계 불러오기 <small class="muted">필요할 때만</small></h3>
+    <p class="muted small">실험은 스스로 설계하는 것이 기본이에요. 도움이 필요하면 ${esc(state.meta.publisher)}에 실린 실험을 불러와 고쳐 써도 돼요. 준비물, 실험 과정, 안전 점검이 채워지고 <b>실험 조건은 직접 정해요.</b></p>
+    <div class="exp-load-btns">${btn('book')}${btn('alt')}</div>
+    ${e ? `<div class="exp-loaded"><b>✓ ${esc(e.title)}</b> <span class="muted small">${esc(textExpSource(e))}</span>
+      ${e.sensors.length ? `<p>${textExpSensorTags(e)} ${esc(e.sensorNote)}</p>` : '<p class="muted small">이 실험은 디지털 센서 없이 관찰하는 실험이에요. 관찰한 내용은 [데이터 분석] 단계에 글로 적어요.</p>'}
+      <button class="btn small ghost" data-action="clearTextExp">비우고 직접 쓰기</button></div>` : ''}
+  </section>`;
+}
+function openTextExps(kind) {
+  const list = currentTextExps(kind);
+  if (!list.length) return;
+  actions.closeTextExps();
+  document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal-back" id="textExpModal" role="dialog" aria-modal="true" aria-labelledby="textExpTitle">
+      <div class="modal exp-modal">
+        <div class="exp-modal-head"><h3 id="textExpTitle">${TEXT_KIND[kind]} 단계 불러오기</h3><button class="icon-btn" data-action="closeTextExps" title="닫기" aria-label="닫기">✕</button></div>
+        <p class="small">${kind === 'alt' ? '교과서 실험 대신 하거나 더 해 볼 수 있다고 지도서·교과서에 실린 실험이에요.' : '교과서에 실린 실험이에요.'}${lessonLabel() ? ` · ${esc(lessonLabel())}` : ''}</p>
+        <div class="exp-modal-list">${list.map(e => `
+          <article class="exp-item">
+            <h4>${esc(e.title)}</h4>
+            <p class="muted small">${esc(textExpSource(e))}${e.type !== '실험' ? ` · ${e.type === '가상' ? '가상 실험(시뮬레이션)' : '모형 실험'}` : ''}${e.altOf ? ` · 교과서 실험 ‘${esc(e.altOf)}’ 대신` : ''}</p>
+            ${e.sensors.length ? `<p class="small">${textExpSensorTags(e)} ${esc(e.sensorNote)}</p>` : ''}
+            <p class="small">${esc(e.goal)}</p>
+            <details><summary>준비물과 실험 과정 ${e.steps.length}단계 미리 보기</summary>
+              ${e.materials.length ? `<p class="small"><b>준비물</b> ${esc(textExpMaterials(e))}</p>` : ''}
+              <ol>${e.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></details>
+            <button class="btn small primary" data-action="loadTextExp" data-id="${esc(e.id)}">이 실험 불러오기</button>
+          </article>`).join('')}</div>
+      </div>
+    </div>`);
+  const box = $('#textExpModal');
+  box.addEventListener('click', ev => { if (ev.target === box) actions.closeTextExps(); });
+  box.querySelector('[data-action="loadTextExp"]').focus();
+}
 function unitPanel() {
   const m = state.meta;
   if (!unitName()) {
@@ -633,6 +723,7 @@ function unitPanel() {
       ${rec.length ? `<div class="tags">${rec.map(k => `<span class="tag">${SENSOR_TYPES[k].name} <em>${SENSOR_TYPES[k].unit}</em></span>`).join('')}</div>`
         : `<p class="muted small">관찰·조사·모형 중심 단원이라 ${isSecondary(m) ? '' : '이 학년 범위에서 '}알맞은 센서 탐구가 없어요. 필요하면 실험 설계에서 센서를 직접 골라 주세요.</p>`}
     </div>
+    ${textExpListHtml()}
     ${examples.length ? `<div class="up-sec"><div class="up-label">센서 탐구 예시 <small>누르면 이 질문으로 예상하기를 시작해요</small></div>
       <div class="examples">${examples.map(e => `<button class="example" data-action="startWithExample" data-value="${esc(e.q)}" data-sensor="${e.sensor}" data-exp="${e.exp}">${e.sensor ? `<span class="tag">${SENSOR_TYPES[e.sensor].name}</span>` : ''}${esc(e.q)}</button>`).join('')}</div></div>` : ''}`;
 }
@@ -763,18 +854,39 @@ function dynList(arrPath, placeholder, numbered, addLabel = '+ 추가', multi = 
 }
 
 /* 2. 실험 설계 및 준비 */
-const safetyList = () => (state.design.safetyItems && state.design.safetyItems.length ? state.design.safetyItems : SAFETY_ITEMS);
+// 안전 수칙 [{ k: 체크를 저장하는 이름, t: 문장 }]
+// 실험을 불러왔으면 그 실험의 수칙, 직접 설계하면 차시·센서·적은 내용에 맞는 수칙 (js/safety.js)
+function safetyList() {
+  const d = state.design, m = state.meta, info = isFree() ? null : unitInfo();
+  if (d.safetyItems && d.safetyItems.length) return d.safetyItems.map((t, i) => ({ k: 's' + i, t }));
+  const title = isFree() ? '' : (m.customLesson || '').trim() || m.lesson || m.customUnit.trim();
+  const examples = info && isSecondary(m) ? info.examples.filter(e => title && e.match.test(title)) : [];
+  const suggest = examples.length ? examples[0].sensors[0] : info && isElem() && title ? lessonSensors(info.std, title)[0] : '';
+  const typed = [state.question.question, d.iv, d.ivLevels, d.dv, ...(d.controls || []), d.materials, ...(d.procedure || [])];
+  if (isFree()) typed.push(state.free.topic, ...(state.free.materials || []).map(x => x.name));
+  return pickSafety({ std: info ? info.std : '', title, sensor: d.sensor, suggest, examples: examples.map(e => e.q), text: typed.filter(Boolean).join('\n'),
+    elem: isFree() ? /초등/.test(state.free.grade || '') : isElem() });
+}
+const checkedSafety = () => safetyList().filter(x => state.design.safety[x.k]).map(x => x.t);
+const safetyChecks = () => safetyList().map(({ k, t }) => `<label class="check"><input type="checkbox" data-bind="design.safety.${k}" ${state.design.safety[k] ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('');
+// 준비물·과정·센서를 바꾸면 안전 점검 목록만 다시 그림 (쓰고 있는 칸은 그대로 둠)
+function refreshSafety() {
+  const box = $('#safetyChecks');
+  if (!box || (state.design.safetyItems || []).length) return;
+  const keys = [...box.querySelectorAll('input')].map(x => x.dataset.bind.split('.').pop()).join();
+  if (keys !== safetyList().map(x => x.k).join()) box.innerHTML = safetyChecks();
+}
 function viewDesign() {
   const d = state.design;
   const rec = recSensors();
   const keys = [...rec, ...Object.keys(SENSOR_TYPES).filter(k => !rec.includes(k))];
   const exp = currentExperiment();
   const list = dynList;
-  const safety = safetyList();
   return `
   <section class="page-head"><h2>실험 설계 및 준비</h2><p>무엇을 다르게 하고 무엇을 같게 할지 정하고, 준비물과 실험 과정을 확인해요.</p>
     ${state.question.question ? `<div class="qbanner">탐구 질문: ${esc(state.question.question)}</div>` : ''}
     ${exp ? `<p class="muted small src-note">‘${esc(exp.title)}’ 실험 내용으로 채웠어요. 준비물과 실험 과정은 교과서 실험을 바탕으로 정리했고, 센서 연결부터 측정까지의 과정은 디지털 센서용으로 새로 썼어요. 우리 반에 맞게 고쳐 써도 돼요.</p>` : ''}${supportBanner()}</section>
+  ${textExpCard()}
   <div class="two-col stack">
     <div>
       <section class="card">
@@ -802,8 +914,8 @@ function viewDesign() {
     <aside>
       <section class="card side">
         <h3>④ 안전 점검</h3>
-        ${exp ? '<p class="muted small">이 실험에서 꼭 지켜야 할 안전 수칙이에요. 확인하면 체크하세요.</p>' : ''}
-        <div class="checklist">${safety.map((t, i) => `<label class="check"><input type="checkbox" data-bind="design.safety.s${i}" ${d.safety['s' + i] ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>
+        <p class="muted small">${d.safetyItems.length ? '이 실험에서 꼭 지켜야 할 안전 수칙이에요. 확인하면 체크하세요.' : `${isFree() ? '내 탐구와' : '고른 수업 내용과'} 센서에 맞춘 안전 수칙이에요. 준비물과 실험 과정을 적으면 필요한 수칙이 더 나타나요. 확인하면 체크하세요.`}</p>
+        <div class="checklist" id="safetyChecks">${safetyChecks()}</div>
         ${field('그 밖의 유의사항', 'design.safetyNote', { textarea: true, rows: 2 })}
       </section>
     </aside>
@@ -1267,7 +1379,7 @@ function viewReport() {
   const exp = currentExperiment();
   const stds = info ? (m.standards || []).map(findStandard).filter(Boolean) : [];
   const keys = channelKeys();
-  const safety = safetyList().filter((_, i) => d.safety['s' + i]);
+  const safety = checkedSafety();
   const devices = [...new Set(state.data.runs.map(x => x.device || x.brand))];
   const sensorName = d.sensor && SENSOR_TYPES[d.sensor] ? `${SENSOR_TYPES[d.sensor].name} 센서` : '';
   const answers = preAnswers(exp).filter(a => a.a);
@@ -1328,7 +1440,7 @@ function viewReport() {
         <div class="r-var dv"><div class="r-var-h"><b>측정 결과</b><small>종속 변인</small></div><p>${has(d.dv) ? esc(d.dv) : blankTxt}${sensorName ? `<span class="r-sub">${esc(sensorName)}로 측정</span>` : ''}${devices.length ? `<span class="r-sub">사용 기기: ${esc(devices.join(', '))}</span>` : ''}</p></div>
       </div>
       <div class="r-box"><div class="r-label">준비물</div><div class="r-ans${items.length ? '' : ' empty'}">${materialsHtml}</div></div>
-      <div class="r-box"><div class="r-label">실험 과정</div><div class="r-ans${steps.length ? '' : ' empty'}">${steps.length ? `<ol class="r-steps">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : blankTxt}</div></div>
+      <div class="r-box"><div class="r-label">실험 과정</div><div class="r-ans${steps.length ? '' : ' empty'}">${steps.length ? `<ol class="r-steps">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : blankTxt}${loadedTextExp() && steps.length ? `<span class="r-src">참고한 실험: ${esc(textExpSource(loadedTextExp()))} ‘${esc(loadedTextExp().title)}’</span>` : ''}</div></div>
       ${safety.length || d.safetyNote ? `<div class="r-safety"><div class="r-label">⚠ 안전 유의사항</div>${safety.length ? `<ul>${safety.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}${d.safetyNote ? `<p>${nl2br(d.safetyNote)}</p>` : ''}</div>` : ''}
     </section>
     <section class="r-sec">${sec(3, '실험 결과')}
@@ -1573,7 +1685,7 @@ const supportBanner = () => {
 /* ───────── 필수 점검: 좋은 탐구 질문(1단계), 안전 점검(2단계) ───────── */
 function uncheckedItems(stepKey) {
   if (stepKey === 'predict') return QUESTION_CHECKS.filter(([k]) => !state.question.checks[k]).map(([, t]) => t);
-  if (stepKey === 'design') return safetyList().filter((_, i) => !state.design.safety['s' + i]);
+  if (stepKey === 'design') return safetyList().filter(x => !state.design.safety[x.k]).map(x => x.t);
   return [];
 }
 // 목표 단계로 가기 전에 지나야 하는 점검이 남아 있으면 알림을 띄우고 true
@@ -1638,7 +1750,7 @@ function showNotice(key, items) {
   $('#noticeModal .btn').focus();
 }
 function flashChecklist() {
-  const box = ui.flashKey === 'design' ? $('[data-bind^="design.safety.s"]') : $('[data-bind^="question.checks."]');
+  const box = ui.flashKey === 'design' ? $('#safetyChecks input') : $('[data-bind^="question.checks."]');
   const list = box && box.closest('.checklist');
   if (!list) return;
   list.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2257,6 +2369,22 @@ const actions = {
     state.step = STEP.predict; save(); render();
   },
   pickExperiment: el => { applyExperiment(el.dataset.exp); save(); render(); },
+  openTextExps: el => openTextExps(el.dataset.kind),
+  closeTextExps: () => { const b = $('#textExpModal'); if (b) b.remove(); },
+  loadTextExp: async el => {
+    const e = findTextExp(el.dataset.id);
+    if (!e) return;
+    if (textExpEdited() && !(await askConfirm(`지금 적어 둔 준비물, 실험 과정, 안전 점검이 ‘${e.title}’ 실험 내용으로 바뀌어요.`, { title: '실험 단계를 불러올까요?', ok: '불러오기' }))) return;
+    applyTextExp(e);
+    actions.closeTextExps(); save(); render();
+    toast(`‘${e.title}’ 실험 단계를 불러왔어요. 우리 모둠에 맞게 고쳐 써 보세요.`);
+  },
+  clearTextExp: async () => {
+    if (textExpEdited() && !(await askConfirm('불러온 뒤 고쳐 쓴 내용까지 준비물, 실험 과정, 안전 점검이 모두 지워져요.', { title: '비우고 직접 쓸까요?', ok: '비우기', danger: true }))) return;
+    Object.assign(state.design, { materials: '', procedure: [''], safetyItems: [], safety: {}, textExp: '' });
+    save(); render();
+  },
+  retryTextExps: () => { ensureTextExps(true); render(); },
   aiToggleSettings: () => { ui.aiSettingsOpen = !ui.aiSettingsOpen; const s = $('#aiSettings'); if (s) s.hidden = !ui.aiSettingsOpen; },
   aiSaveSettings: () => {
     saveAiSettings({ proxyUrl: $('#aiProxy').value.trim() });
@@ -2433,6 +2561,7 @@ document.addEventListener('click', e => {
   if (actions[a]) { e.preventDefault(); actions[a](el); }
 });
 
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#confirmModal')) actions.closeTextExps(); });
 document.addEventListener('change', e => {
   const el = e.target;
   const a = el.dataset.action;
@@ -2473,6 +2602,7 @@ document.addEventListener('change', e => {
         const s = JSON.parse(text);
         if (!s.meta) throw new Error();
         state = deepMerge(newState(), s);
+        fixOldSafety(state.design);
         save(true); render({ top: true }); toast('보고서를 불러왔습니다.');
       } catch (err) { toast('올바른 보고서 파일이 아닙니다.', 'warn'); }
       el.value = '';
@@ -2562,6 +2692,7 @@ function onBind(el) {
     // 측정 화면과 설계 화면의 같은 입력 동기화
     document.querySelectorAll(`[data-bind="${path}"]`).forEach(x => { if (x !== el) x.value = el.value; });
   }
+  if (path.startsWith('design.') && !path.startsWith('design.safety')) { clearTimeout(ui.safetyTimer); ui.safetyTimer = setTimeout(refreshSafety, el.matches('select') ? 0 : 600); }
   if (path === 'design.sensor') driver.slots.forEach(d => { if (d && d.brand === 'sim' && !d.measuring) d.setSensor(v); });
 }
 

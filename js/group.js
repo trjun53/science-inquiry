@@ -198,6 +198,7 @@ function groupOnInit(m) {
   state.meta = deepMerge(newState().meta, state.meta);
   state.question = deepMerge(newState().question, state.question);
   state.design = deepMerge(newState().design, state.design);
+  fixOldSafety(state.design);
   state.result = deepMerge(newState().result, state.result);
   state.free = deepMerge(newState().free, state.free || {});
   // 탐구 방식을 나누기 전에 만든 모둠은 교육과정 속 과학 탐구로 이어서 함
@@ -282,6 +283,7 @@ function groupRefreshPaths(paths) {
     });
   });
   if (paths.some(p => p.startsWith('meta.'))) { renderHeader(); renderStepper(); }
+  if (paths.some(p => p.startsWith('design.'))) refreshSafety(); // 모둠원이 준비물·과정을 바꾸면 안전 수칙도 맞춤
   if (needRender) groupRefresh(false);
 }
 function groupRefreshRuns(streamingId, nick) {
