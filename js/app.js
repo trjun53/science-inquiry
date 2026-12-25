@@ -604,7 +604,7 @@ function applyExperiment(id, quiet) {
   ui.runLabel = '';
   if (!quiet) toast(`'${e.title}' 실험으로 바꿨어요. 실험 설계가 이 실험 내용으로 채워졌어요.`);
 }
-/* 교과서 실험·대체 실험 단계 불러오기 (중학교). 기본은 학생이 직접 설계하고, 필요할 때만 골라서 불러옴 */
+/* 교과서 실험·대체 실험 단계 불러오기 (중학교, 고등학교 공통 과목). 기본은 학생이 직접 설계하고, 필요할 때만 골라서 불러옴 */
 const textExpReady = () => !isFree() && !state.meta.customUnit.trim() && !!state.meta.std && !!textExpKey(state.meta);
 function ensureTextExps(retry) {
   const key = isFree() ? '' : textExpKey(state.meta);
@@ -612,10 +612,10 @@ function ensureTextExps(retry) {
 }
 // 고른 학습 내용에 실린 실험만. 학습 내용을 고르지 않았으면 단원 전체
 function currentTextExps(kind = '') {
-  const m = state.meta;
+  const m = state.meta, tb = currentTextbook();
   if (!textExpReady() || !m.publisher) return [];
-  if ((m.customLesson || '').trim()) return textExpsOf(m.publisher, m.std, 0, kind);
-  return textExpsOf(m.publisher, m.std, m.lesson ? m.lessonNo : 0, kind);
+  if ((m.customLesson || '').trim()) return textExpsOf(tb, 0, kind);
+  return textExpsOf(tb, m.lesson ? m.lessonNo : 0, kind);
 }
 const loadedTextExp = () => (state.design.textExp ? findTextExp(state.design.textExp) : null);
 const textExpMaterials = e => e.materials.join(', ');
