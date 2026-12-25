@@ -1361,7 +1361,7 @@ function viewConclusion() {
 /* 7. 보고서 작성 */
 function viewReportPage() {
   return `
-  <section class="page-head"><h2>보고서 작성</h2><p>지금까지의 탐구 과정이 보고서로 정리되었어요. [결론 및 피드백] 단계에서 받은 피드백은 보고서 마지막에 들어가요. 확인한 뒤 인쇄하거나 PDF로 저장하세요.</p></section>
+  <section class="page-head no-print"><h2>보고서 작성</h2><p>지금까지의 탐구 과정이 보고서로 정리되었어요. [결론 및 피드백] 단계에서 받은 피드백은 보고서 마지막에 들어가요. 확인한 뒤 인쇄하거나 PDF로 저장하세요.</p></section>
   <div id="reportBox">${viewReport()}</div>`;
 }
 function chartImage(key, w = 760, h = 340) {

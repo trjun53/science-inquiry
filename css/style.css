@@ -587,7 +587,7 @@ table.stats td:first-child, table.stats th:first-child { text-align: left; }
   @page { size: A4; margin: 14mm; }
   body { background: #fff; }
   .no-print, .topbar, .stepper, .bottom-nav, .report-actions { display: none !important; }
-  main { padding: 0; max-width: none; }
+  main { padding: 0 !important; max-width: none !important; } /* 넓은 화면의 왼쪽 메뉴 자리도 인쇄에서는 비우지 않음 */
   .report { box-shadow: none; padding: 0; max-width: none; }
   .report figure, .report table, .r-box, .r-question, .r-vars, .r-var, .r-safety, .r-two, .ai-area, .ai-overall { break-inside: avoid; }
   .report h2 { break-after: avoid; }
