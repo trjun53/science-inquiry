@@ -272,7 +272,8 @@ function lessonsFor(tb) {
     });
   }
   return tb.items
-    .filter(t => !/^([^,]{1,12}, ){2,}[^,]{1,12}$/.test(t)) // '용해, 용액, 용매…' 같은 낱말 나열 제외
+    // '용해, 용액, 용매…, 용액의 진하기' 같은 낱말 나열은 빼고, '이슬, 안개, 구름을 비교해 보기'처럼 활동으로 끝나는 차시는 남김
+    .filter(t => !/^([^,]{1,12}, ){2,}[^,]{1,12}$/.test(t) || /(보기|[^진]하기)$/.test(t))
     .map((title, i) => ({ no: i + 1, title, std: matchStandard(tb.std, title), sensors: lessonSensors(tb.std, title),
       exp: (experimentsForLesson(tb.std, title)[0] || {}).id || '' }));
 }
