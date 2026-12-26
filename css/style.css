@@ -765,7 +765,8 @@ table.stats td:first-child, table.stats th:first-child { text-align: left; }
 .exp-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; }
 .exp-list li { border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
 .exp-list small { color: var(--ink2); margin-right: 4px; }
-.exp-load { margin-bottom: 16px; }
+.exp-load { margin-bottom: 14px; border: 1px solid var(--line); border-radius: 12px; background: #f8fafc; padding: 14px 16px; }
+.exp-load h4 { margin: 0; font-size: 15px; }
 .exp-load p { margin: 6px 0 0; }
 .exp-load .muted { color: var(--ink2); }
 .exp-load-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

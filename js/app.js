@@ -662,23 +662,24 @@ function textExpListHtml() {
   return `<div class="up-sec"><div class="up-label">${where}의 교과서·지도서 실험 <small>${esc(m.publisher)}에 실린 실험이에요. 실험 설계 단계에서 불러올 수 있어요.</small></div>
       <ul class="exp-list">${list.map(e => `<li><span class="les-exp ${e.kind === 'alt' ? 'alt' : ''}">${TEXT_KIND[e.kind]}</span> ${esc(e.title)} <small>${esc(e.src)}</small>${textExpSensorTags(e)}</li>`).join('')}</ul></div>`;
 }
+// 실험 설계 단계의 ③ 실험 과정 안에 나오는 안내 상자
 function textExpCard() {
   if (!textExpReady() || !state.meta.publisher) return '';
   const st = textExpState[textExpKey(state.meta)];
-  if (st === 'fail') return `<section class="card exp-load" id="textExpCard"><p class="muted small">교과서 실험 자료를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p><button class="btn small" data-action="retryTextExps">다시 시도</button></section>`;
-  if (st !== 'ok') return '<section class="card exp-load" id="textExpCard"><p class="muted small">교과서 실험 자료를 불러오는 중이에요…</p></section>';
+  if (st === 'fail') return `<div class="exp-load" id="textExpCard"><p class="muted small">교과서 실험 자료를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p><button class="btn small" data-action="retryTextExps">다시 시도</button></div>`;
+  if (st !== 'ok') return '<div class="exp-load" id="textExpCard"><p class="muted small">교과서 실험 자료를 불러오는 중이에요…</p></div>';
   const n = { book: currentTextExps('book').length, alt: currentTextExps('alt').length };
   const e = loadedTextExp();
   if (!n.book && !n.alt && !e) return '';
   const btn = k => (n[k] ? `<button class="btn ${k === 'alt' ? 'alt' : ''}" data-action="openTextExps" data-kind="${k}">${TEXT_KIND[k]} 단계 불러오기 <em>${n[k]}</em></button>` : '');
-  return `<section class="card exp-load" id="textExpCard">
-    <h3>실험 단계 불러오기 <small class="muted">필요할 때만</small></h3>
+  return `<div class="exp-load" id="textExpCard">
+    <h4>실험 단계 불러오기 <small class="muted">필요할 때만</small></h4>
     <p class="muted small">실험은 스스로 설계하는 것이 기본이에요. 도움이 필요하면 ${esc(state.meta.publisher)}에 실린 실험을 불러와 고쳐 써도 돼요. 준비물, 실험 과정, 안전 점검이 채워지고 <b>실험 조건은 직접 정해요.</b></p>
     <div class="exp-load-btns">${btn('book')}${btn('alt')}</div>
     ${e ? `<div class="exp-loaded"><b>✓ ${esc(e.title)}</b> <span class="muted small">${esc(textExpSource(e))}</span>
       ${e.sensors.length ? `<p>${textExpSensorLine(e)}</p>` : '<p class="muted small">이 실험은 디지털 센서 없이 관찰하는 실험이에요. 관찰한 내용은 [데이터 분석] 단계에 글로 적어요.</p>'}
       <button class="btn small ghost" data-action="clearTextExp">비우고 직접 쓰기</button></div>` : ''}
-  </section>`;
+  </div>`;
 }
 function openTextExps(kind) {
   const list = currentTextExps(kind);
@@ -908,7 +909,6 @@ function viewDesign() {
   <section class="page-head"><h2>실험 설계 및 준비</h2><p>무엇을 다르게 하고 무엇을 같게 할지 정하고, 준비물과 실험 과정을 확인해요.</p>
     ${state.question.question ? `<div class="qbanner">탐구 질문: ${esc(state.question.question)}</div>` : ''}
     ${exp ? `<p class="muted small src-note">‘${esc(exp.title)}’ 실험 내용으로 채웠어요. 준비물과 실험 과정은 교과서 실험을 바탕으로 정리했고, 센서 연결부터 측정까지의 과정은 디지털 센서용으로 새로 썼어요. 우리 반에 맞게 고쳐 써도 돼요.</p>` : ''}${supportBanner()}</section>
-  ${textExpCard()}
   <div class="two-col stack">
     <div>
       <section class="card">
@@ -930,6 +930,7 @@ function viewDesign() {
       </section>
       <section class="card">
         <h3>③ 실험 과정 <small class="muted">센서 연결부터 측정까지 포함</small></h3>
+        ${textExpCard()}
         ${list('design.procedure', '실험 순서를 한 단계씩 적어요', true)}
       </section>
     </div>
@@ -2770,8 +2771,11 @@ function onBind(el) {
   if (path === 'design.sensor') driver.slots.forEach(d => { if (d && d.brand === 'sim' && !d.measuring) d.setSensor(v); });
 }
 
+let lastWidth = window.innerWidth;
 window.addEventListener('resize', () => {
   const k = STEPS[state.step].key;
+  // 폭이 바뀌면(화면 돌리기 등) 줄 수가 달라지므로 글 칸 높이를 다시 맞춤. 키보드가 올라와 높이만 바뀔 때는 그대로 둠
+  if (window.innerWidth !== lastWidth) { lastWidth = window.innerWidth; document.querySelectorAll('textarea.auto').forEach(autosize); }
   if (k === 'connect' || k === 'measure') updateLive();
   if (k === 'analysis') { drawResult('#resultChart'); drawObsCharts('obsA'); }
   if (k === 'conclusion') { drawResult('#conclusionChart'); drawObsCharts('obsC'); }
