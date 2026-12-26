@@ -521,9 +521,9 @@ function viewSetup() {
       </div>
       ${rows.map(([key, title, on, html], i) => `<div class="sel-row ${on ? '' : 'disabled'}" data-row="${key}"><h3><b>${i + 1}</b> ${title}</h3>${html}</div>`).join('\n      ')}
       <p class="note">${isElem()
-        ? '※ 초등은 2022 개정 교육과정 성취기준과 교과서별 지도서 자료(source 폴더)를 바탕으로 합니다. 센서 표시와 탐구 예시는 해당 학년 교육과정 범위 안의 활동만 골랐어요.'
+        ? '※ 초등은 2022 개정 교육과정 성취기준과 교과서별 지도서 자료를 바탕으로 합니다. 센서 표시와 탐구 예시는 해당 학년 교육과정 범위 안의 활동만 골랐어요.'
         : isSecondary(m)
-          ? `※ 2022 개정 교육과정 성취기준과 교과서별 자료(source 폴더)를 바탕으로 합니다. 센서 표시와 탐구 예시는 교육과정의 탐구 활동과 성취기준에 맞춰 골랐어요.`
+          ? `※ 2022 개정 교육과정 성취기준과 교과서별 자료를 바탕으로 합니다. 센서 표시와 탐구 예시는 교육과정의 탐구 활동과 성취기준에 맞춰 골랐어요.`
           : '※ 2022 개정 교육과정을 바탕으로 합니다. 학교급부터 차례로 고르세요.'}</p>
     </section>
     <aside class="card unit-panel" id="unitPanel">${unitPanel()}</aside>
