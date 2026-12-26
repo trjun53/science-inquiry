@@ -16,7 +16,7 @@ function aiReady() {
 // 예전 버전의 [AI 설정]에서 이 브라우저에 저장한 서버 주소·API 키는 쓰지 않고 지움
 try { localStorage.removeItem('ai-settings'); } catch (e) { /* ignore */ }
 
-// 보고서 상태를 AI가 읽을 수 있는 글로 정리 (학생 이름 등 개인정보는 넣지 않음)
+// 보고서 상태를 AI가 읽을 수 있는 글로 정리 (이름 칸은 없지만, 학생이 글 속에 쓴 내용은 거르지 않고 그대로 들어감)
 function buildReportForAI() {
   const m = state.meta, q = state.question, d = state.design, r = state.result;
   const info = unitInfo();
@@ -232,7 +232,7 @@ function aiCard(where) {
   return `
   <section class="card ai-card" id="aiCard">
     <div class="card-head"><h3>${isFree() ? '⑤' : '④'} AI 선생님 피드백</h3></div>
-    <p class="muted small">실험 설계부터 측정, 결과, 성찰까지 보고서 전체를 교사의 관점에서 평가해 줘요. 버튼을 누르면 보고서 내용(이름 등 개인정보 제외)이 학교 AI 서버를 거쳐 업스테이지 Solar AI로 전송됩니다.</p>
+    <p class="muted small">실험 설계부터 측정, 결과, 성찰까지 보고서 전체를 교사의 관점에서 평가해 줘요. 버튼을 누르면 보고서 내용이 학교 AI 서버를 거쳐 업스테이지 Solar AI로 전송됩니다. 이름 같은 개인정보는 쓰지 마세요.</p>
     <div class="ai-actions">
       <button class="btn primary" data-action="aiRequest" ${busy || !aiReady() ? 'disabled' : ''}>${busy ? '평가하는 중… (30초~1분)' : (fb ? '↻ AI 평가 다시 받기' : '✦ AI 평가 받기')}</button>
       ${!aiReady() ? '<span class="muted small">지금은 AI 평가를 사용할 수 없어요.</span>' : ''}
