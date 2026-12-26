@@ -876,7 +876,9 @@ function safetyList() {
   const suggest = examples.length ? examples[0].sensors[0] : info && isElem() && title ? lessonSensors(info.std, title)[0] : '';
   const typed = [state.question.question, d.iv, d.ivLevels, d.dv, ...(d.controls || []), d.materials, ...(d.procedure || [])];
   if (isFree()) typed.push(state.free.topic, ...(state.free.materials || []).map(x => x.name));
-  return pickSafety({ std: info ? info.std : '', title, sensor: d.sensor, suggest, examples: examples.map(e => e.q), text: typed.filter(Boolean).join('\n'),
+  // 이 차시의 교과서 실험: 제목만으로 안전 수칙을 고르기 어려울 때 씀
+  const tb = info && isSecondary(m) && title ? currentTextbook() : null, les = tb && lessonsFor(tb).find(l => l.title === title);
+  return pickSafety({ std: info ? info.std : '', title, exps: les ? textExpsOf(tb, les.no) : [], sensor: d.sensor, suggest, examples: examples.map(e => e.q), text: typed.filter(Boolean).join('\n'),
     elem: isFree() ? /초등/.test(state.free.grade || '') : isElem() });
 }
 const checkedSafety = () => safetyList().filter(x => state.design.safety[x.k]).map(x => x.t);
