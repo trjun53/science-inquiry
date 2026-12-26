@@ -47,8 +47,16 @@ const BRAND_TIPS = {
   sciencecube: ['블루투스: 센서를 "모바일 모드"로 켜고 [블루투스로 연결]을 누른 뒤, SC:TEMP·SC:PRESS처럼 SC:로 시작하는 이름을 선택합니다. 사이언스큐브 앱이나 태블릿·휴대폰에 연결되어 있으면 보이지 않으니 먼저 끊으세요.', 'USB: 센서를 "PC 모드"로 켜고 USB 케이블로 컴퓨터에 꽂은 뒤 [USB로 연결]을 누르고, 목록에서 센서의 포트(COM 번호)를 선택합니다. 블루투스 페어링 문제가 있을 때 쓰면 좋아요. 목록에 포트가 없으면 충전 전용 케이블이 아닌지 확인하세요.', '연결되면 센서 종류를 자동으로 알아내고 실시간 값이 바로 표시됩니다. 블루투스에서 "페어링이 필요하다"는 안내가 나오면 Windows 설정 > 블루투스에서 센서를 먼저 추가하거나 USB로 연결하세요.'],
   easymaker: ['EZ-nano 센서: 보드 전원을 켜고 센서를 꽂은 뒤 [블루투스로 연결]을 누르고, EZ로 시작하는 이름을 선택합니다. 보드에 설정된 센서 종류(온도, 온습도, 빛, 소리, 거리, 힘 등)를 자동으로 알아냅니다. EZ·ON 등 다른 앱·탭에 연결되어 있으면 먼저 끊으세요.', 'USB: EZ·ON 블록 코딩에서 \'데이터 전송\' 블록으로 숫자를 보내는 보드는 USB 케이블로 꽂고 [USB로 연결]을 누른 뒤 포트(COM 번호)를 고릅니다. "23.5,45.1"처럼 쉼표로 나눈 숫자가 채널별로 측정됩니다(115200bps).', 'EZ-nano 센서 값은 제조사 앱(EZ·ON)과 같이 블루투스로 받는 것이 기본이에요. 센서 종류를 바꾸려면 EZ·ON에서 보드의 센서를 바꾼 뒤 다시 연결하세요.'],
   sim: ['실제 센서 없이 측정 흐름을 연습하는 가상 센서입니다.', '실험 설계에서 고른 측정 센서 종류에 맞는 그럴듯한 데이터가 만들어집니다.'],
-  csv: ['SPARKvue, Graphical Analysis, 사이언스큐브 앱 등에서 내보낸 CSV 파일을 불러옵니다.', '첫 열(또는 "시간/Time" 열)을 시간으로, 나머지 열을 측정값으로 인식합니다.'],
+  csv: ['센서 앱에서 내보낸 CSV 파일을 고치지 말고 그대로 올리세요. 파스코 SPARKvue, 버니어 Graphical Analysis, 사이언스큐브 Science#, 이지메이커 EZ·ON의 양식을 자동으로 알아봅니다.', '다른 앱의 파일이나 직접 만든 표는 아래 [CSV 양식 내려받기]의 양식에 맞춰 올리세요.'],
 };
+// 파일 가져오기 안내: 앱, 내보내는 곳, 제목 줄 모양
+const CSV_GUIDE = [
+  ['파스코<br>SPARKvue', '메뉴(≡) → 데이터 내보내기', 'Date and Time 실행 1, Time (s) 실행 1, 온도 (°C) 실행 1'],
+  ['버니어<br>Graphical Analysis', '왼쪽 위 파일 메뉴 → 내보내기 → CSV', '데이터 세트 1:시간(s), 데이터 세트 1:온도(°C)'],
+  ['사이언스큐브<br>Science#', '차트 메뉴 → 차트를 CSV로 저장', 'Index, Time, 온도 (단위 없음)'],
+  ['이지메이커<br>EZ·ON', '데이터 내보내기(CSV 다운로드)', '수집시간, 센서 1, 센서 2 (단위 없음)'],
+  ['이 앱의 양식', 'CSV 내려받기, CSV 양식 내려받기', '시간(s), 온도(°C) 또는 찬물: 시간(s), 찬물: 온도(°C)'],
+];
 const QUESTION_CHECKS = [
   ['testable', '실험으로 확인할 수 있는 질문인가요?'],
   ['variables', '다르게 할 것과 측정 결과가 드러나나요?'],
@@ -81,8 +89,8 @@ const newState = () => ({
 
 let state = load();
 syncSteps();
-const ui = { brand: '', runLabel: '', raw: [], preview: {}, liveQueued: false, activeRunId: null, timer: null, csvMsg: '',
-  slot: 0, slots: [{ brand: '', cfg: null, raw: [], csvMsg: '' }, { brand: '', cfg: null, raw: [], csvMsg: '' }] };
+const ui = { brand: '', runLabel: '', raw: [], preview: {}, liveQueued: false, activeRunId: null, timer: null, csvMsg: '', csvInfo: null,
+  slot: 0, slots: [{ brand: '', cfg: null, raw: [], csvMsg: '', csvInfo: null }, { brand: '', cfg: null, raw: [], csvMsg: '', csvInfo: null }] };
 // 센서 1·2를 하나처럼 묶은 드라이버. 연결 화면은 ui.slot 자리의 드라이버(sd())를 다룸
 const driver = new MultiDriver();
 const sd = () => driver.slots[ui.slot];
@@ -1050,15 +1058,15 @@ function slotTab(i) {
   const d = driver.slots[i];
   const on = d && d.connected;
   const brand = BRANDS.find(b => b.key === (i === ui.slot ? ui.brand : ui.slots[i].brand));
-  const csvMsg = i === ui.slot ? ui.csvMsg : ui.slots[i].csvMsg;
-  const sub = on ? `● ${d.deviceName}` : brand && brand.key === 'csv' ? (csvMsg ? '● 파일을 가져왔어요' : brand.name)
+  const csvInfo = i === ui.slot ? ui.csvInfo : ui.slots[i].csvInfo;
+  const sub = on ? `● ${d.deviceName}` : brand && brand.key === 'csv' ? (csvInfo ? '● 파일을 가져왔어요' : brand.name)
     : brand ? `${brand.name} · 연결 안 됨` : (i === 0 ? '연결 안 됨' : '추가로 연결 (선택)');
   return `<button class="slot-tab ${i === ui.slot ? 'on' : ''} ${on ? 'ok' : ''}" data-action="pickSlot" data-i="${i}"><b>센서 ${i + 1}</b><span>${esc(sub)}</span></button>`;
 }
 // 연결 화면에서 센서 1·2 자리 바꾸기 (자리마다 제조사·설정·원시 데이터를 따로 기억)
 function switchSlot(n) {
   if (n === ui.slot) return;
-  Object.assign(ui.slots[ui.slot], { brand: ui.brand, cfg: ui.cfg, raw: ui.raw, csvMsg: ui.csvMsg });
+  Object.assign(ui.slots[ui.slot], { brand: ui.brand, cfg: ui.cfg, raw: ui.raw, csvMsg: ui.csvMsg, csvInfo: ui.csvInfo });
   ui.slot = n;
   Object.assign(ui, ui.slots[n]);
   render();
@@ -1071,7 +1079,22 @@ function brandPanel() {
   if (ui.brand === 'csv') {
     return `${tipHtml}
       <label class="file-drop"><input type="file" accept=".csv,.txt" data-action="importCsv"><span>CSV 파일 선택</span></label>
-      ${ui.csvMsg ? `<p class="small">${esc(ui.csvMsg)}</p>` : ''}`;
+      ${csvResultHtml()}
+      <h4 class="csv-h">CSV 양식 내려받기</h4>
+      <p class="small muted">엑셀에서 열어 숫자를 바꾸고, CSV로 저장해 올리세요. 측정 항목은 실험 설계에서 고른 센서(${esc((SENSOR_TYPES[state.design.sensor] || SENSOR_TYPES.temp).name)})로 만들어집니다.</p>
+      <div class="conn-btns">
+        <button class="btn small" data-action="csvTemplate" data-kind="one">시간에 따라 한 번 측정</button>
+        <button class="btn small" data-action="csvTemplate" data-kind="many">조건별로 여러 번 측정</button>
+        <button class="btn small" data-action="csvTemplate" data-kind="x">거리·횟수에 따라 측정</button>
+      </div>
+      <details class="adv csv-guide"><summary>센서 앱별 내보내기 방법과 인식하는 양식</summary>
+        <div class="table-wrap"><table class="data"><thead><tr><th>센서 앱</th><th>내보내는 곳</th><th>파일의 제목 줄</th></tr></thead><tbody>
+          ${CSV_GUIDE.map(g => `<tr><td>${g[0]}</td><td>${g[1]}</td><td><code>${esc(g[2])}</code></td></tr>`).join('')}
+        </tbody></table></div>
+        <ul class="small"><li>제목은 <b>이름(단위)</b>로 씁니다. 시간이 분이면 <code>시간(분)</code>으로 쓰면 초로 바꿔 읽습니다.</li>
+          <li>시각(10:23:45)으로 적힌 열은 처음 잰 때부터 지난 시간(초)으로 바꿔 읽습니다.</li>
+          <li>엑셀 파일(.xlsx)은 [다른 이름으로 저장]에서 CSV로 바꾼 뒤 올리세요.</li></ul>
+      </details>`;
   }
   const cur = sd();
   const connected = cur && cur.connected && cur.brand === ui.brand;
@@ -2126,48 +2149,70 @@ function exportCsv() {
   download(name, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 }
 
+// 센서 앱의 CSV를 읽어 측정 기록에 넣음 (양식 알아보기는 js/csv-import.js)
 function importCsv(text, filename) {
-  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
-  const delim = [',', '\t', ';'].sort((a, b) => lines[0].split(b).length - lines[0].split(a).length)[0];
-  const rows = lines.map(l => {
-    const out = []; let cur = '', inQ = false;
-    for (const ch of l) {
-      if (ch === '"') inQ = !inQ;
-      else if (ch === delim && !inQ) { out.push(cur.trim()); cur = ''; }
-      else cur += ch;
-    }
-    out.push(cur.trim());
-    return out;
+  const got = parseSensorCsv(text, filename);
+  const taken = new Set(state.data.runs.map(r => r.label));
+  // 화면에서 이름·단위를 고칠 수 있게, 같은 항목끼리 묶어 어느 기록의 몇 번째 열인지 기억
+  const chs = [];
+  const runs = got.runs.map(r => {
+    let label = r.label;
+    for (let k = 2; taken.has(label); k++) label = `${r.label} (${k})`;
+    taken.add(label);
+    const run = { id: uid(), label, brand: 'csv', device: '파일: ' + filename, ...(r.mode ? { mode: r.mode, xLabel: r.xLabel, notes: r.notes } : {}), channels: r.channels, rows: r.rows, createdAt: Date.now() };
+    state.data.runs.push(run);
+    r.channels.forEach((c, i) => {
+      let e = chs.find(x => x.name === c.name && x.unit === c.unit);
+      if (!e) chs.push(e = { name: c.name, unit: c.unit, at: [] });
+      e.at.push([run.id, i]);
+    });
+    return run;
   });
-  const isNum = s => s !== '' && !isNaN(Number(s));
-  const dataStart = rows.findIndex(r => isNum(r[0]) && r.filter(isNum).length >= 2);
-  if (dataStart < 0) throw new Error('숫자 데이터를 찾지 못했습니다.');
-  const header = dataStart > 0 ? rows[dataStart - 1] : rows[0].map((_, i) => (i === 0 ? '시간' : `값${i}`));
-  const isTime = h => /time|시간|^t\s*\(|^t$/i.test(h || '');
-  // 시간 열마다 새로운 시행으로 묶기 (SPARKvue·Graphical Analysis의 여러 Run 형식 대응)
-  const groups = [];
-  header.forEach((h, i) => {
-    if (i === 0 || isTime(h)) groups.push({ timeCol: i, cols: [] });
-    else groups[groups.length - 1].cols.push(i);
-  });
-  const parseHead = h => {
-    const label = (/^(.*?):/.exec(h) || [])[1];
-    const body = h.replace(/^.*?:\s*/, '');
-    const m = /^(.*?)\s*[([]([^)\]]*)[)\]]\s*$/.exec(body);
-    return { label, name: (m ? m[1] : body) || '값', unit: m ? m[2] : '' };
-  };
-  let added = 0;
-  groups.forEach((g, gi) => {
-    if (!g.cols.length) return;
-    const chans = g.cols.map((c, i) => ({ id: i, ...parseHead(header[c]) }));
-    const data = rows.slice(dataStart).filter(r => isNum(r[g.timeCol])).map(r => [Number(r[g.timeCol]), ...g.cols.map(c => (isNum(r[c]) ? Number(r[c]) : null))]);
-    if (!data.length) return;
-    const label = parseHead(header[g.timeCol]).label || chans[0].label || (groups.length > 1 ? `가져온 데이터 ${gi + 1}` : filename.replace(/\.[^.]+$/, ''));
-    state.data.runs.push({ id: uid(), label, brand: 'csv', device: '파일: ' + filename, channels: chans.map(({ id, name, unit }) => ({ id, name, unit })), rows: data, createdAt: Date.now() });
-    added++;
-  });
-  if (!added) throw new Error('가져올 측정값 열이 없습니다.');
-  return added;
+  return { file: filename, vendorName: got.vendorName, notes: got.notes, runIds: runs.map(r => r.id), chs };
+}
+// 가져온 결과: 알아본 양식, 시행, 측정 항목 (항목의 이름과 단위는 여기서 고침)
+function csvResultHtml() {
+  const info = ui.csvInfo;
+  if (!info) return ui.csvMsg ? `<p class="csv-fail">${esc(ui.csvMsg)}</p>` : '';
+  const runs = info.runIds.map(id => state.data.runs.find(r => r.id === id)).filter(Boolean);
+  if (!runs.length) return '';
+  return `<div class="csv-result">
+    <p><b>✓ ${esc(info.vendorName)}</b> 파일로 읽었어요. <span class="muted">${esc(info.file)}</span></p>
+    <ul>${runs.map(r => {
+      const x0 = r.rows[0][0], x1 = r.rows[r.rows.length - 1][0];
+      return `<li><b>${esc(r.label)}</b> 데이터 ${r.rows.length}개 · 가로축 ${r.mode === 'manual' ? esc(r.xLabel) : `시간 ${fmt(x0, 1)}~${fmt(x1, 1)} s`}</li>`;
+    }).join('')}</ul>
+    <div class="csv-chs"><span>측정 항목 이름</span><span>단위</span>
+      ${info.chs.map((c, i) => `<input data-csv-ch="${i}.name" value="${esc(c.name)}" maxlength="30" aria-label="측정 항목 ${i + 1} 이름"><input data-csv-ch="${i}.unit" value="${esc(c.unit)}" maxlength="12" placeholder="예: °C" aria-label="측정 항목 ${i + 1} 단위">`).join('')}</div>
+    ${info.notes.length ? `<ul class="csv-notes">${info.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    <p class="small muted">조건 이름은 [실험 및 측정]의 측정 기록에서 바꿀 수 있어요.</p>
+  </div>`;
+}
+// 양식 CSV: 실험 설계에서 고른 센서와 조건 이름으로 만듦
+function csvTemplate(kind) {
+  const s = SENSOR_TYPES[state.design.sensor] || SENSOR_TYPES.temp;
+  const y = `${s.name}(${s.unit})`;
+  const q = v => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
+  const rows = [];
+  let name = '';
+  if (kind === 'many') {
+    const levels = ivLevels().length > 1 ? ivLevels().slice(0, 6) : ['조건 1', '조건 2'];
+    name = '조건별_측정';
+    rows.push(['※ 예시 숫자를 지우고 내 측정값을 넣으세요. 쌍점(:) 앞은 조건 이름입니다. 조건마다 두 열씩 늘리면 됩니다.']);
+    rows.push(levels.flatMap(l => [`${l}: 시간(s)`, `${l}: ${y}`]));
+    for (let i = 0; i < 6; i++) rows.push(levels.flatMap((_, k) => [i * 10, (20 + k * 5 + i * (k + 1) * 0.5).toFixed(1)]));
+  } else if (kind === 'x') {
+    name = '거리나_횟수별_측정';
+    rows.push(['※ 예시 숫자를 지우고 내 측정값을 넣으세요. 첫 열의 이름(예: 거리(cm))이 그래프의 가로축이 됩니다.']);
+    rows.push(['거리(cm)', y]);
+    [2, 4, 6, 8, 10].forEach((d, i) => rows.push([d, (30 - i * 4).toFixed(1)]));
+  } else {
+    name = '시간별_측정';
+    rows.push(['※ 예시 숫자를 지우고 내 측정값을 넣으세요. 첫 열은 시간, 둘째 열부터는 측정값입니다. 센서가 여럿이면 열을 늘리세요.']);
+    rows.push(['시간(s)', y]);
+    for (let i = 0; i < 6; i++) rows.push([i, (20 + i * 0.5).toFixed(1)]);
+  }
+  download(`CSV양식_${name}.csv`, '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n', 'text/csv;charset=utf-8');
 }
 
 /* ───────── 이벤트 ───────── */
@@ -2499,6 +2544,7 @@ const actions = {
     const h = document.querySelector('.card-head .count'); if (h) h.textContent = state.data.runs.length;
   },
   exportCsv: () => exportCsv(),
+  csvTemplate: el => csvTemplate(el.dataset.kind),
   addField: () => { readDecoderForm(); ui.cfg.decoder.fields.push({ name: `값${ui.cfg.decoder.fields.length + 1}`, unit: '', offset: 0, type: 'int16', le: true, scale: 1, add: 0 }); ui.advOpen = true; refreshBrandPanel(); },
   delField: el => { readDecoderForm(); ui.cfg.decoder.fields.splice(Number(el.dataset.i), 1); ui.advOpen = true; refreshBrandPanel(); },
   saveConfig: () => {
@@ -2601,9 +2647,10 @@ document.addEventListener('change', e => {
   }
   if (a === 'importCsv' && el.files[0]) {
     const file = el.files[0];
-    file.text().then(text => {
-      try { const n = importCsv(text, file.name); ui.csvMsg = `${file.name}에서 ${n}개 시행을 가져왔습니다.`; save(true); }
-      catch (err) { ui.csvMsg = '가져오기 실패: ' + err.message; }
+    file.arrayBuffer().then(buf => {
+      ui.csvMsg = ''; ui.csvInfo = null;
+      try { ui.csvInfo = importCsv(decodeCsvBytes(buf), file.name); save(true); }
+      catch (err) { ui.csvMsg = `${file.name}을(를) 가져오지 못했어요. ${err.message}`; }
       refreshBrandPanel();
       const list = $('#runList'); if (list) list.innerHTML = runList(); // 측정 목록은 [실험 및 측정] 화면에만 있음
       updateLive();
@@ -2644,6 +2691,19 @@ document.addEventListener('input', e => {
   if (el.dataset.obs) {
     const o = obsData(), [ri, ci] = el.dataset.obs.split('.').map(Number);
     if (o && o.rows[ri]) { o.rows[ri][ci] = el.value; save(); }
+  }
+  // 가져온 파일의 측정 항목 이름·단위 고치기: 그 파일의 모든 시행에 반영
+  if (el.dataset.csvCh && ui.csvInfo) {
+    const [i, key] = el.dataset.csvCh.split('.');
+    const c = ui.csvInfo.chs[Number(i)];
+    if (!c) return;
+    c[key] = el.value;
+    c.at.forEach(([id, k]) => {
+      const run = state.data.runs.find(r => r.id === id);
+      if (run && run.channels[k]) run.channels[k][key] = el.value.trim();
+    });
+    save();
+    const list = $('#runList'); if (list) list.innerHTML = runList();
   }
   if (el.matches('[data-run]')) {
     const run = state.data.runs.find(r => r.id === el.dataset.run);

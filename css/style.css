@@ -419,6 +419,19 @@ aside .side { position: static; }
 .file-drop { display: block; border: 2px dashed #cbd5e1; border-radius: 12px; padding: 22px; text-align: center; cursor: pointer; color: var(--primary); font-weight: 600; }
 .file-drop input { display: none; }
 .file-drop:hover { background: var(--primary-soft); }
+.csv-result { border: 1px solid #a7f3d0; background: #f0fdf4; border-radius: 12px; padding: 12px 14px; margin-top: 12px; font-size: 13.5px; }
+.csv-result p { margin: 0; }
+.csv-result p.small { margin-top: 10px; }
+.csv-result p + ul { margin: 6px 0 10px; padding-left: 18px; }
+.csv-result .csv-notes { margin: 10px 0 6px; padding-left: 18px; color: #92400e; }
+.csv-chs { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 6px 8px; max-width: 460px; align-items: center; }
+.csv-chs > span { font-size: 12.5px; color: var(--ink2); font-weight: 600; }
+.csv-chs input { width: 100%; padding: 7px 9px; }
+.csv-fail { border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; border-radius: 12px; padding: 12px 14px; margin-top: 12px; font-size: 13.5px; }
+.csv-h { margin: 18px 0 4px; }
+.csv-guide { margin-top: 14px; }
+.csv-guide code { font: inherit; font-size: 13px; }
+.csv-guide > ul { margin: 10px 0 12px; padding: 0 14px 0 32px; }
 
 .measure-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .measure-bar .field { margin-bottom: 0; flex: 1 1 180px; }
