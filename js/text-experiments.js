@@ -4,7 +4,8 @@
 // - 교과서·지도서에 실제로 실린 실험만 있음. 실험이 없는 학습 내용에는 불러오기 단추가 나타나지 않음
 const TEXT_EXPS = {};       // { m1: [실험, …], … } — 자료 파일이 addTextExps()로 채움
 const textExpState = {};    // { m1: 'loading' | 'ok' | 'fail' }
-const TEXT_EXP_FIELDS = ['id', 'kind', 'label', 'type', 'title', 'std', 'pub', 'lessons', 'altOf', 'src', 'goal', 'materials', 'steps', 'safety', 'sensorUse', 'sensors', 'sensorNote', 'interval', 'duration'];
+const TEXT_EXP_FIELDS = ['id', 'kind', 'label', 'type', 'title', 'std', 'pub', 'lessons', 'altOf', 'src', 'goal', 'materials', 'steps', 'safety', 'sensorUse', 'sensors', 'sensorNote', 'interval', 'duration',
+  'bookWay', 'bookProblem']; // 마지막 둘은 센서로 더 해 보기(plus)에서 책의 방법으로는 위험하거나 재기 어려워 대안을 제시할 때만: 교과서 방법, 문제
 function addTextExps(key, rows) {
   TEXT_EXPS[key] = rows.map(r => Object.fromEntries(TEXT_EXP_FIELDS.map((f, i) => [f, r[i]])));
 }

@@ -302,6 +302,11 @@ aside .side { position: static; }
 .lesson-btn.on .les-title { font-weight: 700; color: #1e3a8a; }
 .les-tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .les-sensor, .les-sensor-inline { font-size: 11.5px; font-weight: 700; color: #0f766e; background: #ccfbf1; border-radius: 99px; padding: 1px 8px; white-space: nowrap; }
+.les-sensor.plus, .les-sensor-inline.plus { color: #6d28d9; background: #ede9fe; }   /* 책에는 없지만 센서로 더 재어 볼 수 있는 실험 */
+.way { display: block; margin: 6px 0 0; padding: 7px 10px; border-radius: 8px; background: #f1f5f9; line-height: 1.55; }
+.way.alt { background: #f5f3ff; }
+.way b { display: inline-block; margin-right: 6px; }
+.way.alt b { color: #6d28d9; }
 .les-std { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .les-help { margin: 10px 0 0; }
 /* 중·고 학습 내용은 문장이 길어 센서·성취기준 표시를 아래 줄에 둠 */

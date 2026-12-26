@@ -554,15 +554,17 @@ function lessonPicker() {
   const isGoals = tb && tb.kind === 'goals';
   const sensorN = lessons.filter(l => l.sensors.length).length;
   const sensorMark = '<b class="les-sensor-inline">센서</b>';
+  const plusN = lessons.filter(l => (l.plus || []).length).length;
+  const plusHelp = plusN ? ` <b class="les-sensor-inline plus">센서로 더 해 보기</b> 표시가 있는 ${plusN}개는 책에는 없지만 디지털 센서로 더 재어 볼 수 있는 실험이 있어요.` : '';
   const help = !tb ? `성취기준 자료가 없는 단원이라 디지털 센서 탐구 수업의 기본 ${sec ? '흐름을' : '차시 구성을'} 보여 줘요.`
-    : sec ? `${esc(m.publisher)} 교과서·지도서의 단원 학습 내용입니다. ${sensorN ? `${sensorMark} 표시가 있는 ${sensorN}개는 디지털 센서로 탐구할 수 있어요.` : '이 단원은 관찰·조사·모형 중심이라 센서 탐구 표시가 없어요.'} 성취기준 코드는 학습 내용과 가장 가까운 것을 자동으로 연결했어요. 다르면 단원 정보에서 바꿔 주세요.`
+    : sec ? `${esc(m.publisher)} 교과서·지도서의 단원 학습 내용입니다. ${sensorN ? `${sensorMark} 표시가 있는 ${sensorN}개는 디지털 센서로 탐구할 수 있어요.` : plusN ? '' : '이 단원은 관찰·조사·모형 중심이라 센서 탐구 표시가 없어요.'}${plusHelp} 성취기준 코드는 학습 내용과 가장 가까운 것을 자동으로 연결했어요. 다르면 단원 정보에서 바꿔 주세요.`
     : `${esc(m.publisher)} 지도서의 ${isGoals ? '단원 학습 목표(차시명 대신 학습 활동으로 정리된 자료)' : '차시명'}입니다. ${sensorN ? `${sensorMark} 표시가 있는 ${sensorN}개 차시는 이 학년 교육과정 범위 안에서 디지털 센서로 탐구할 수 있어요.` : '이 단원은 관찰·조사·모형 중심이라 센서 탐구 차시가 없어요.'} 성취기준 코드는 차시명과 가장 가까운 것을 자동으로 연결했어요.`;
   return `
     <div class="lessons ${sec ? 'long' : ''}">${lessons.map(l => `
-      <button class="lesson-btn ${!custom && m.lesson === l.title ? 'on' : ''} ${l.sensors.length ? 'sensor' : ''}" data-action="setLesson" data-no="${l.no}" data-value="${esc(l.title)}" data-std="${l.std}" data-sensor="${l.sensors[0] || ''}" data-exp="${l.exp}">
+      <button class="lesson-btn ${!custom && m.lesson === l.title ? 'on' : ''} ${l.sensors.length ? 'sensor' : ''}" data-action="setLesson" data-no="${l.no}" data-value="${esc(l.title)}" data-std="${l.std}" data-sensor="${l.sensors[0] || (l.plus || [])[0] || ''}" data-exp="${l.exp}">
         <span class="les-no">${l.no}${sec ? '' : `<small>${isGoals ? '활동' : '차시'}</small>`}</span>
         <span class="les-title">${esc(l.title)}</span>
-        <span class="les-tags">${l.sensors.map(s => `<span class="les-sensor">${SENSOR_TYPES[s].name} 센서</span>`).join('')}${l.exps && l.exps[0] ? '<span class="les-exp">교과서 실험</span>' : ''}${l.exps && l.exps[1] ? '<span class="les-exp alt">대체 실험</span>' : ''}${l.std ? `<span class="les-std">${l.std}</span>` : ''}</span>
+        <span class="les-tags">${l.sensors.map(s => `<span class="les-sensor">${SENSOR_TYPES[s].name} 센서</span>`).join('')}${(l.plus || []).map(s => `<span class="les-sensor plus">${SENSOR_TYPES[s].name} 센서로 더 해 보기</span>`).join('')}${l.exps && l.exps[0] ? '<span class="les-exp">교과서 실험</span>' : ''}${l.exps && l.exps[1] ? '<span class="les-exp alt">대체 실험</span>' : ''}${l.std ? `<span class="les-std">${l.std}</span>` : ''}</span>
       </button>`).join('')}</div>
     <p class="muted small les-help">${help}</p>
     ${customInput}`;
@@ -633,7 +635,17 @@ function applyTextExp(e) {
   // 책에 측정 시간이 없으면 0(멈출 때까지 측정)
   Object.assign(d, { sensor: e.sensors[0], intervalSec: e.interval || 1, durationSec: e.duration || 0 });
 }
-const textExpSensorTags = e => e.sensors.map(k => `<span class="les-sensor">${SENSOR_TYPES[k].name} 센서${e.sensorUse === 'swap' ? '로 바꿔 측정 가능' : ''}</span>`).join('');
+// 책에서 센서로 재는 실험 'used', 온도계 등을 센서로 바꿔 재는 실험 'swap', 책에는 없지만 센서로 더 재어 볼 수 있는 실험 'plus'
+const SENSOR_USE_TEXT = { swap: '로 바꿔 측정 가능', plus: '로 더 해 보기' };
+const textExpSensorTags = e => e.sensors.map(k => `<span class="les-sensor ${e.sensorUse === 'plus' ? 'plus' : ''}">${SENSOR_TYPES[k].name} 센서${SENSOR_USE_TEXT[e.sensorUse] || ''}</span>`).join('');
+// 안전 문제가 있거나 책의 장치로는 재기 어려운 실험은 교과서 방법을 먼저 보여 주고, 문제와 대안을 이어서 제시
+const textExpSensorLine = e => {
+  const small = t => ` <small class="muted">${t}</small>`;
+  if (e.bookWay) return `${textExpSensorTags(e)}
+    <span class="way"><b>교과서 방법</b>${esc(e.bookWay)}</span>
+    <span class="way alt"><b>대안</b>${esc(e.bookProblem)} 문제가 있어요. 센서로 재려면 이렇게 해 보세요. ${esc(e.sensorNote)}</span>${small('실험 과정은 교과서 방법 그대로 불러와요. 대안은 책에는 없는 방법이니, 해 보고 싶으면 과정을 고쳐 쓰세요.')}`;
+  return `${textExpSensorTags(e)} ${esc(e.sensorNote)}${e.sensorUse === 'plus' ? small('책에는 없는 방법이에요. 해 보고 싶으면 실험 과정에 더해 쓰세요.') : ''}`;
+};
 const TEXT_KIND = { book: '교과서 실험', alt: '대체 실험' };
 function textExpListHtml() {
   const list = currentTextExps();
@@ -656,7 +668,7 @@ function textExpCard() {
     <p class="muted small">실험은 스스로 설계하는 것이 기본이에요. 도움이 필요하면 ${esc(state.meta.publisher)}에 실린 실험을 불러와 고쳐 써도 돼요. 준비물, 실험 과정, 안전 점검이 채워지고 <b>실험 조건은 직접 정해요.</b></p>
     <div class="exp-load-btns">${btn('book')}${btn('alt')}</div>
     ${e ? `<div class="exp-loaded"><b>✓ ${esc(e.title)}</b> <span class="muted small">${esc(textExpSource(e))}</span>
-      ${e.sensors.length ? `<p>${textExpSensorTags(e)} ${esc(e.sensorNote)}</p>` : '<p class="muted small">이 실험은 디지털 센서 없이 관찰하는 실험이에요. 관찰한 내용은 [데이터 분석] 단계에 글로 적어요.</p>'}
+      ${e.sensors.length ? `<p>${textExpSensorLine(e)}</p>` : '<p class="muted small">이 실험은 디지털 센서 없이 관찰하는 실험이에요. 관찰한 내용은 [데이터 분석] 단계에 글로 적어요.</p>'}
       <button class="btn small ghost" data-action="clearTextExp">비우고 직접 쓰기</button></div>` : ''}
   </section>`;
 }
@@ -673,7 +685,7 @@ function openTextExps(kind) {
           <article class="exp-item">
             <h4>${esc(e.title)}</h4>
             <p class="muted small">${esc(textExpSource(e))}${e.type !== '실험' ? ` · ${e.type === '가상' ? '가상 실험(시뮬레이션)' : '모형 실험'}` : ''}${e.altOf ? ` · 교과서 실험 ‘${esc(e.altOf)}’ 대신` : ''}</p>
-            ${e.sensors.length ? `<p class="small">${textExpSensorTags(e)} ${esc(e.sensorNote)}</p>` : ''}
+            ${e.sensors.length ? `<p class="small">${textExpSensorLine(e)}</p>` : ''}
             <p class="small">${esc(e.goal)}</p>
             <details><summary>준비물과 실험 과정 ${e.steps.length}단계 미리 보기</summary>
               ${e.materials.length ? `<p class="small"><b>준비물</b> ${esc(textExpMaterials(e))}</p>` : ''}

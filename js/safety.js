@@ -276,5 +276,7 @@ function pickSafety(o) {
 function expSafety(e) {
   const own = e.safety.join('\n'), text = e.type === '가상' ? '' : [e.title, ...e.materials, ...e.steps].join('\n');
   const more = pickSafety({ text, sensor: e.sensors[0] }).filter(({ k }) => !(e.type === '모형' && /^(sun|night|chem|flam|blood)$/.test(k)) && !(SAFETY_HAS[k] && SAFETY_HAS[k].test(own)));
-  return [...e.safety, ...more.map(x => x.t)];
+  // 센서로 더 해 보기: 재는 방법에 적힌 주의점 가운데 다칠 수 있는 것은 안전 수칙에도 넣음
+  const plus = e.sensorUse === 'plus' ? e.sensorNote.split(/(?<=다\.) /).filter(s => /튀어 오르지|꽉 막지|불꽃|날개에 닿지|떨어지지 않게|드라이아이스가 센서|당긴다\.$/.test(s) && /않|천천히/.test(s)) : [];
+  return [...e.safety, ...more.map(x => x.t), ...plus];
 }
