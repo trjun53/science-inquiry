@@ -478,11 +478,11 @@ function viewSetup() {
   const choice = (action, items, current, cls = '') => items.map(v => `<button class="chip-btn ${cls} ${v === current ? 'on' : ''}" data-action="${action}" data-value="${esc(v)}">${esc(v)}</button>`).join('');
   const custom = m.customUnit.trim();
   const picked = !custom && m.std ? textbookUnit(m) : null;
-  const unitBtn = (u, i) => {
+  const unitBtn = u => {
     const on = picked && picked.std === u.std && picked.name === u.name;
     const f = FIELDS[u.info.field];
     return `<button class="unit-btn ${on ? 'on' : ''}" data-action="setUnit" data-group="${esc(isHigh() ? m.group : '과학')}" data-value="${esc(u.name)}" data-std="${u.std}">
-      <span class="unit-no">${u.order || i + 1}</span>
+      <span class="unit-no">${u.no}</span>
       <span class="unit-text"><span class="unit-name">${esc(u.name)}</span>
       <span class="unit-meta"><i style="background:${f.color}"></i>${f.name}${u.info.sensors.length ? ' · <b class="has-sensor">센서 탐구</b>' : ''}</span></span>
     </button>`;
@@ -546,8 +546,8 @@ const lessonLabel = () => {
   return `${m.lessonNo}${currentTextbook() && currentTextbook().kind === 'goals' ? '번 활동' : '차시'} · ${m.lesson}`;
 };
 const currentTextbook = () => (unitInfo() ? textbookUnit(state.meta) : null);
-// 단원 번호: 중·고는 교과서의 단원 순서, 초등은 성취기준 영역 번호
-const unitNo = () => { const info = unitInfo(), tb = info && isSecondary(state.meta) ? currentTextbook() : null; return tb ? tb.order : info ? info.no : ''; };
+// 단원 번호: 고른 교과서의 단원 순서 (단원 고르는 목록과 같은 번호)
+const unitNo = () => (currentTextbook() || { no: '' }).no;
 function lessonPicker() {
   const m = state.meta;
   const info = unitInfo();
@@ -726,7 +726,7 @@ function unitPanel() {
   return `
     <div class="up-head">
       <div class="muted small">${esc([courseText(), info && m.publisher].filter(Boolean).join(' · '))}</div>
-      <h3>${info ? `<span class="up-no">${unitNo()}</span>` : ''}${esc(unitName())}</h3>
+      <h3>${unitNo() ? `<span class="up-no">${unitNo()}</span>` : ''}${esc(unitName())}</h3>
       ${f ? `<span class="field-chip" style="--c:${f.color}">${f.name}</span>` : ''}
     </div>
     ${stds.length ? `
@@ -756,10 +756,12 @@ const GRAPH_SHAPES = {
   upCurve: ['M24 152 C150 152 230 120 276 26'], rise: ['M24 152 C70 60 130 46 276 42'], fall: ['M24 32 C70 128 130 140 276 146'],
   riseFall: ['M24 146 C100 20 190 20 276 140'], sCurve: ['M24 148 L110 138 C140 132 146 46 170 40 L276 30'],
   steps: ['M24 142 L104 142 L104 104 L188 104 L188 58 L276 58'], valley: ['M24 34 C110 170 190 170 276 34'],
+  peakHold: ['M24 152 L72 46 C80 34 92 74 116 76 L276 76'],
   pulse: ['M24 148 L92 148 L92 52 L196 52 L196 148 L276 148'],
   converge: ['M24 34 C90 84 150 92 276 96', 'M24 150 C90 112 150 104 276 102'],
   parallel: ['M24 52 L276 52', 'M24 140 L276 140'], diverge: ['M24 94 L276 32', 'M24 100 L276 156'],
   lag: ['M24 150 C66 58 140 44 276 40', 'M24 150 C120 150 170 72 276 62'],
+  lagLow: ['M24 150 C66 58 140 44 276 40', 'M24 156 C130 156 190 134 276 124'], flat2: ['M24 90 L276 90', 'M24 103 L276 103'],
   split: ['M24 150 C80 70 150 52 276 46', 'M24 150 L276 144'], together: ['M24 150 C80 76 150 58 276 52', 'M24 158 C80 84 150 66 276 60'],
 };
 // axes = [가로축 이름, 세로축 이름] — 있으면 축 끝에 화살표와 이름을 표시
@@ -942,20 +944,9 @@ function viewDesign() {
         ${field('그 밖의 유의사항', 'design.safetyNote', { textarea: true, rows: 2 })}
       </section>
     </aside>
-  </div>
-  ${expFigure(exp)}`;
+  </div>`;
 }
 
-// 센서를 쓰는 실험의 장치 그림 (exp-figures.js) — 실험 설계 단계 맨 마지막에 보여 줌
-function expFigure(exp) {
-  const f = exp && typeof EXP_FIGURES !== 'undefined' ? EXP_FIGURES[exp.id] : null;
-  if (!f) return '';
-  return `<section class="card exp-fig">
-    <h3>※ 실험 장면 예시 <small class="muted">이렇게 장치를 꾸며요</small></h3>
-    <figure>${f.svg}<figcaption>${esc(f.caption)}</figcaption></figure>
-    ${f.points && f.points.length ? `<ul class="fig-points">${f.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
-  </section>`;
-}
 const expectN = () => {
   const d = state.design;
   return d.durationSec > 0 && d.intervalSec > 0 ? Math.floor(d.durationSec / d.intervalSec) + 1 : '∞';
@@ -992,7 +983,7 @@ function viewConnect() {
 
 /* 4. 실험 및 측정 */
 function viewMeasure() {
-  const levels = ivLevels();
+  const levels = runNames();
   const runs = state.data.runs;
   if (!ui.runLabel) ui.runLabel = levels[runs.length] || levels[0] || `시행 ${runs.length + 1}`;
   const manual = state.design.measureMode === 'manual';
@@ -1012,7 +1003,7 @@ function viewMeasure() {
       <div class="measure-bar">
         <label class="field"><span>측정 조건 이름</span>
           <input id="runLabel" list="levelList" value="${esc(ui.runLabel)}" placeholder="예: 물 100 mL">
-          <datalist id="levelList">${levels.map(l => `<option value="${esc(l)}">`).join('')}</datalist></label>
+          <datalist id="levelList">${[...new Set([...levels, ...ivLevels()])].map(l => `<option value="${esc(l)}">`).join('')}</datalist></label>
         ${manual
           ? field('가로축 이름', 'design.manualX', { placeholder: '예: 거리 (cm) · 비우면 기록 번호', cls: 'mid' })
           : `${field('간격(초)', 'design.intervalSec', { type: 'number', attrs: 'min="0.01" step="0.1"', cls: 'narrow' })}
@@ -1053,6 +1044,11 @@ function connBar() {
 
 function ivLevels() {
   return (state.design.ivLevels || '').split(/[,，\n]/).map(s => s.trim()).filter(Boolean);
+}
+// 측정 이름으로 쓸 목록: 두 곳을 센서 2개로 한 번에 재는 실험은 조건 이름 대신 실험의 측정 이름
+function runNames() {
+  const e = currentExperiment();
+  return e && e.runs && state.design.ivLevels === e.levels ? e.runs : ivLevels();
 }
 
 function slotTab(i) {
@@ -1235,11 +1231,42 @@ function channelKeys() {
   state.data.runs.forEach(r => r.channels.forEach(c => { const k = `${c.name}|${c.unit}`; if (!keys.includes(k)) keys.push(k); }));
   return keys;
 }
+// 시행(조건)마다 쓰는 색
+const runColors = () => assignColors(state.data.runs.map(r => r.label));
+// 함께 잰 두 항목(센서 1·2)이면 항목 순서대로 [첫째, 둘째]를 돌려줌. 고르는 순서나 하나만 볼 때도 색이 바뀌지 않게 함
+function keyPair(key) {
+  const keys = channelKeys(), unit = k => k.split('|')[1], k1 = currentKey(), k2 = currentKey2();
+  const has = (r, k) => r.channels.some(c => `${c.name}|${c.unit}` === k);
+  const same = keys.filter(k => unit(k) === unit(key));
+  if (same.length === 2 && state.data.runs.some(r => same.every(k => has(r, k)))) return same;
+  if (k2 && (key === k1 || key === k2) && (state.data.runs.length === 1 || unit(k1) === unit(k2))) return keys.filter(k => k === k1 || k === k2);
+  return null;
+}
+// 함께 잰 두 항목은 항목별로 빨강·파랑 계열, 그 밖에는 시행별 색
+function seriesColor(i, key) {
+  const pair = keyPair(key);
+  if (pair) {
+    const c = pairColors(pair[0].split('|')[0], pair[1].split('|')[0])[pair.indexOf(key)];
+    const nth = state.data.runs.slice(0, i).filter(r => r.channels.some(x => `${x.name}|${x.unit}` === key)).length;
+    const shades = [WARM_COLORS, COOL_COLORS].find(list => list[0] === c);
+    return shades ? shades[nth % shades.length] : c;
+  }
+  return runColors()[i];
+}
+const swatch = c => `<span class="swatch" style="background:${c}"></span>`;
+function runTogglesHtml() {
+  const k1 = currentKey(), k2 = currentKey2();
+  return state.data.runs.map((run, i) => {
+    const keys = [k1, k2].filter(k => k && run.channels.some(c => `${c.name}|${c.unit}` === k));
+    const cols = [...new Set((keys.length ? keys : [k1]).map(k => seriesColor(i, k)))];
+    return `<label class="check pill"><input type="checkbox" data-action="toggleRun" data-id="${run.id}" ${state.result.hidden[run.id] ? '' : 'checked'}>${cols.map(swatch).join('')}${esc(run.label)}</label>`;
+  }).join('');
+}
 function seriesFor(key, includeHidden) {
   return state.data.runs.map((r, i) => {
     const idx = r.channels.findIndex(c => `${c.name}|${c.unit}` === key);
     if (idx < 0 || (!includeHidden && state.result.hidden[r.id])) return null;
-    return { name: r.label, color: PLOT_COLORS[i % PLOT_COLORS.length], run: r, points: r.rows.map(row => [row[0], row[idx + 1] ?? null]) };
+    return { name: r.label, color: seriesColor(i, key), run: r, points: r.rows.map(row => [row[0], row[idx + 1] ?? null]) };
   }).filter(Boolean);
 }
 function currentKey2() {
@@ -1289,7 +1316,7 @@ function statsTable(key, forReport) {
   const ax = xAxisFor(series);
   const rateNote = ax.manual ? '<br><small>(가로축 1만큼 변할 때)</small>' : (unit ? `<br><small>(${esc(unit)}/s)</small>` : '');
   return `<table class="data stats"><thead><tr><th>조건</th><th>데이터 수</th><th>처음값</th><th>마지막값</th><th>최솟값</th><th>최댓값</th><th>평균</th><th>변화량</th><th>평균 변화율${rateNote}</th></tr></thead><tbody>
-    ${series.map(s => { const st = runStats(s.points); return st ? `<tr><td>${forReport ? '' : `<span class="swatch" style="background:${s.color}"></span>`}${esc(s.name)}</td><td>${st.n}</td><td>${fmt(st.first)}</td><td>${fmt(st.last)}</td><td>${fmt(st.min)}</td><td>${fmt(st.max)}</td><td>${fmt(st.mean)}</td><td>${fmt(st.change)}</td><td>${fmt(st.slope, 4)}</td></tr>` : ''; }).join('')}
+    ${series.map(s => { const st = runStats(s.points); return st ? `<tr><td>${forReport ? '' : swatch(s.color)}${esc(s.name)}</td><td>${st.n}</td><td>${fmt(st.first)}</td><td>${fmt(st.last)}</td><td>${fmt(st.min)}</td><td>${fmt(st.max)}</td><td>${fmt(st.mean)}</td><td>${fmt(st.change)}</td><td>${fmt(st.slope, 4)}</td></tr>` : ''; }).join('')}
   </tbody></table>`;
 }
 function viewAnalysis() {
@@ -1306,7 +1333,7 @@ function viewAnalysis() {
     ${keys.length ? `
     <div class="card-head"><h3>${support ? '② 조건 확인 데이터 (센서)' : '① 그래프로 비교하기'}</h3>
       ${axisPicker(keys, key)}</div>
-    <div class="run-toggles">${state.data.runs.map((run, i) => `<label class="check pill"><input type="checkbox" data-action="toggleRun" data-id="${run.id}" ${r.hidden[run.id] ? '' : 'checked'}><span class="swatch" style="background:${PLOT_COLORS[i % PLOT_COLORS.length]}"></span>${esc(run.label)}</label>`).join('')}</div>
+    <div class="run-toggles">${runTogglesHtml()}</div>
     <div class="chart-wrap ${support ? '' : 'tall'}"><canvas id="resultChart"></canvas></div>${axisSetBox('resultChart')}
     <h3>${support ? '센서 데이터 요약' : '② 데이터 요약'}</h3>
     <div class="table-scroll" id="statsBox">${statsBoxHtml()}</div>`
@@ -1450,7 +1477,7 @@ function viewReport() {
       <h1>${esc(m.topic || (free ? f.topic : '') || q.question || unitName() || '과학 탐구 보고서')}</h1>
       <table class="r-info"><tbody>
         <tr><th>${free ? '학년' : courseHead()}</th><td>${esc(free ? [m.level, m.grade].filter(Boolean).join(' ') : courseText())}</td><th>날짜</th><td>${esc(m.date)}</td></tr>
-        ${free ? `<tr><th>탐구 유형</th><td colspan="3">자유 탐구</td></tr><tr><th>탐구 주제</th><td colspan="3">${has(f.topic) ? esc(f.topic) : blankTxt}</td></tr>` : `<tr><th>단원</th><td colspan="3">${info ? `(${unitNo()}) ` : ''}${esc(unitName())}</td></tr>
+        ${free ? `<tr><th>탐구 유형</th><td colspan="3">자유 탐구</td></tr><tr><th>탐구 주제</th><td colspan="3">${has(f.topic) ? esc(f.topic) : blankTxt}</td></tr>` : `<tr><th>단원</th><td colspan="3">${unitNo() ? `(${unitNo()}) ` : ''}${esc(unitName())}</td></tr>
         ${lessonLabel() ? `<tr><th>${lessonWord()}</th><td colspan="3">${esc(lessonLabel())}</td></tr>` : ''}`}
         ${Object.keys(m.members || {}).length ? `<tr><th>모둠 탐구</th><td colspan="3">모둠원 ${Object.keys(m.members).length}명이 함께 탐구함${inGroup() ? ` <span class="muted">· 모둠 코드 ${esc(state.group.code)}</span>` : ''}</td></tr>` : ''}
         ${stds.length ? `<tr><th>성취기준</th><td colspan="3">${stds.map(s => `<div>[${s.code}] ${esc(s.text)}</div>`).join('')}</td></tr>` : ''}
@@ -1533,6 +1560,7 @@ function drawResult(sel) {
 function refreshAxisUi() {
   const head = document.querySelector('.axis-pick');
   if (head) head.outerHTML = axisPicker(channelKeys(), currentKey());
+  const tg = document.querySelector('.run-toggles'); if (tg) tg.innerHTML = runTogglesHtml();
   const b = $('#statsBox'); if (b) b.innerHTML = statsBoxHtml();
   drawResult();
 }
@@ -1659,10 +1687,11 @@ function drawObsChart(canvas, e, g, opts = {}) {
   const o = obsData();
   const num = v => (v === '' || v === null || isNaN(Number(v)) ? null : Number(v));
   const yLabel = g.cols.length === 1 ? obsColLabel(e.observe.cols[g.cols[0]]) : (g.unit || '값');
+  const cols = assignColors(g.cols.map(ci => e.observe.cols[ci].name));
   if (e.observe.x === '조건') {
-    drawBars(canvas, o.rows.map(r => r[0]), g.cols.map((ci, i) => ({ name: e.observe.cols[ci].name, color: PLOT_COLORS[i], values: o.rows.map(r => num(r[ci + 1])) })), { ...opts, xLabel: e.observe.x, yLabel });
+    drawBars(canvas, o.rows.map(r => r[0]), g.cols.map((ci, i) => ({ name: e.observe.cols[ci].name, color: cols[i], values: o.rows.map(r => num(r[ci + 1])) })), { ...opts, xLabel: e.observe.x, yLabel });
   } else {
-    drawPlot(canvas, g.cols.map((ci, i) => ({ name: e.observe.cols[ci].name, color: PLOT_COLORS[i], points: o.rows.map(r => [obsX(r[0]), num(r[ci + 1])]).filter(p => p[0] !== null) })),
+    drawPlot(canvas, g.cols.map((ci, i) => ({ name: e.observe.cols[ci].name, color: cols[i], points: o.rows.map(r => [obsX(r[0]), num(r[ci + 1])]).filter(p => p[0] !== null) })),
       { ...opts, xLabel: e.observe.x === '시각' ? '시각 (시)' : `${e.observe.x} (일째)`, yLabel, xMinZero: false, empty: '관찰 결과를 기록하면 그래프가 그려집니다' });
   }
 }
@@ -1930,7 +1959,8 @@ function updateLive() {
   const canvas = $('#liveChart');
   if (canvas) {
     const sp = run ? splitAxes(run.channels) : { right: () => false, yLabel: '측정값', y2Label: '' };
-    const series = run ? run.channels.map((c, i) => ({ name: `${c.name}${c.unit ? ` (${c.unit})` : ''}`, color: PLOT_COLORS[i % PLOT_COLORS.length],
+    const colors = !run ? [] : run.channels.length === 1 ? [runColors()[state.data.runs.indexOf(run)] || PLOT_COLORS[0]] : channelColors(run.channels.map(c => c.name));
+    const series = run ? run.channels.map((c, i) => ({ name: `${c.name}${c.unit ? ` (${c.unit})` : ''}`, color: colors[i],
       axis: sp.right(c) ? 'right' : 'left', points: run.rows.map(r => [r[0], r[i + 1] ?? null]) })) : [];
     const manualRun = run && run.mode === 'manual';
     drawPlot(canvas, series, { xLabel: run ? (run.xLabel || '시간 (s)') : '시간 (s)', yLabel: sp.yLabel, y2Label: sp.y2Label, xMinZero: !manualRun,
@@ -1998,7 +2028,9 @@ async function startMeasure() {
   state.data.runs.push(run);
   // 센서 2개로 처음 측정하면 분석 그래프에 두 센서 값을 함께 보이게 맞춰 둠
   // (단위가 다르면 왼쪽·오른쪽 y축, 온도 2개처럼 단위가 같으면 한 축에 겹쳐 그림)
-  const s2 = chans.find(c => c.slot === 1), s1 = chans.find(c => c.slot === 0);
+  // 센서 하나가 같은 단위의 값 2개를 보낼 때(2채널 온도 센서 등)도 함께 보이게 함
+  const two = chans.length === 2 && chans[0].unit === chans[1].unit;
+  const s1 = two ? chans[0] : chans.find(c => c.slot === 0), s2 = two ? chans[1] : chans.find(c => c.slot === 1);
   if (s1 && s2 && !state.result.channel2) { state.result.channel = `${s1.name}|${s1.unit}`; state.result.channel2 = `${s2.name}|${s2.unit}`; }
   ui.activeRunId = run.id;
   ui.showRunId = null;
@@ -2061,7 +2093,7 @@ function finishRun() {
       if (run.mode === 'manual') toast('기록한 값이 없어 이 측정은 저장하지 않았어요.');
     } else { ui.showRunId = run.id; toast(`"${run.label}" ${run.mode === 'manual' ? '기록' : '측정'} 완료 (${run.rows.length}개)`); }
   }
-  const levels = ivLevels();
+  const levels = runNames();
   const doneLabels = state.data.runs.map(r => r.label);
   ui.runLabel = levels.find(l => !doneLabels.includes(l)) || `시행 ${state.data.runs.length + 1}`;
   const input = $('#runLabel'); if (input) input.value = ui.runLabel;

@@ -248,7 +248,8 @@ function textbookRows(m) {
 }
 const publishersFor = m => [...new Set(textbookRows(m).map(u => u.pub))];
 function textbookUnits(m) {
-  return textbookRows(m).filter(u => u.pub === m.publisher).map(u => ({ ...u, info: unitByStd(u.std) })).sort((a, b) => (a.order || a.info.no) - (b.order || b.info.no));
+  return textbookRows(m).filter(u => u.pub === m.publisher).map(u => ({ ...u, info: unitByStd(u.std) })).sort((a, b) => (a.order || a.info.no) - (b.order || b.info.no))
+    .map((u, i) => ({ ...u, no: u.order || i + 1 })); // no: 화면과 보고서에 보이는 단원 번호 (자료에 순서가 없으면 목록에서의 순서)
 }
 // 지금 고른 단원. 한 영역을 두 단원으로 나눈 교과서가 있어 단원명까지 같은 것을 먼저 찾음
 function textbookUnit(m) {

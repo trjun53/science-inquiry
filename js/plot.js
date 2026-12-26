@@ -1,6 +1,36 @@
 // 가벼운 캔버스 선 그래프 (외부 라이브러리 없이 오프라인 동작)
 const PLOT_COLORS = ['#2563eb', '#e11d48', '#059669', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
 
+/* 선·막대 색 정하기: 예상 질문의 '빨간 선·파란 선'과 이름의 뜻(따뜻함·차가움, 빛을 받음·가림, 색 이름)에 어긋나지 않게 함 */
+const WARM_COLORS = ['#e11d48', '#d97706', '#db2777', '#9f1239'], COOL_COLORS = ['#2563eb', '#0891b2', '#7c3aed', '#1e3a8a'];
+const isWarmName = n => /따뜻|뜨거|더운|끓는|빛을? ?(받는|비춤)/.test(n), isCoolName = n => /차가|차갑|얼음|찬 ?물|찬 공기|냉장|가린|가림|그늘|상자 속/.test(n);
+const NAMED_COLORS = [[/빨강|빨간/, '#e11d48'], [/초록|녹색/, '#059669'], [/파랑|파란/, '#2563eb'], [/노랑|노란/, '#ca8a04'], [/청록/, '#0891b2'], [/자홍/, '#db2777'], [/주황/, '#ea580c'], [/보라/, '#7c3aed']];
+const namedColors = n => (/청록/.test(n) ? [['', '#0891b2']] : NAMED_COLORS.filter(([re]) => re.test(n)));
+function hintColors(name) {
+  const named = namedColors(name);
+  if (named.length) return named.length === 1 ? [named[0][1]] : [];
+  const w = isWarmName(name), c = isCoolName(name);
+  return w === c ? [] : w ? WARM_COLORS : COOL_COLORS;
+}
+// 여러 조건(시행)·항목의 색: 뜻이 있는 이름부터 맞는 색을 주고, 나머지는 기본 순서대로
+function assignColors(names) {
+  const out = names.map(() => ''), used = new Set();
+  names.forEach((n, i) => { const c = hintColors(String(n)).find(x => !used.has(x)); if (c) { out[i] = c; used.add(c); } });
+  if (used.size) { used.add(WARM_COLORS[0]); used.add(COOL_COLORS[0]); } // 뜻이 있는 이름과 헷갈리지 않게 비워 둠
+  const rest = PLOT_COLORS.filter(c => !used.has(c));
+  let k = 0;
+  return out.map((c, i) => c || rest[k++] || PLOT_COLORS[i % PLOT_COLORS.length]);
+}
+// 한 번에 함께 잰 두 항목: 센서 1 = 빨강, 센서 2 = 파랑 (이름으로 보아 두 번째가 더 따뜻한 쪽이면 바꿈)
+function pairColors(a, b) {
+  if (namedColors(a).length || namedColors(b).length) return assignColors([a, b]);
+  const score = n => (isWarmName(n) ? 1 : 0) - (isCoolName(n) ? 1 : 0);
+  const temp = n => (/온도|기온/.test(n) ? 1 : 0);
+  const swap = score(a) !== score(b) ? score(a) < score(b) : temp(a) < temp(b);
+  return swap ? [COOL_COLORS[0], WARM_COLORS[0]] : [WARM_COLORS[0], COOL_COLORS[0]];
+}
+const channelColors = names => (names.length === 2 ? pairColors(names[0], names[1]) : assignColors(names));
+
 function niceTicks(min, max, count = 6) {
   if (min === max) { min -= 1; max += 1; }
   const span = max - min;
