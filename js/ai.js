@@ -3,26 +3,18 @@
 //   이 앱(GitHub에 공개되는 코드)과 학생 기기에는 키가 없음. 앱은 중계 서버 주소만 앎
 // - AI에게 주는 지시문(평가 규칙·안전 규칙)도 중계 서버에 고정되어 있음. 앱은 보고서 내용과 질문만 보냄
 
-const AI_SETTINGS_KEY = 'ai-settings';
 const AI_LEVELS = ['매우 잘함', '잘함', '보통', '더 노력해요'];
 const AI_AREAS = ['예상과 탐구 질문', '실험 설계', '측정과 데이터', '결과 해석과 결론', '평가와 성찰'];
 
-function aiSettings() {
-  let s = null;
-  try { s = JSON.parse(localStorage.getItem(AI_SETTINGS_KEY)); } catch (e) { /* ignore */ }
-  const preset = (window.AI_CONFIG && window.AI_CONFIG.proxyUrl) || '';
-  // 예전 버전에서 이 브라우저에 저장한 API 키는 쓰지 않고 지움
-  if (s && s.apiKey) { delete s.apiKey; delete s.mode; saveAiSettings(s); }
-  const out = Object.assign({ proxyUrl: '' }, s || {});
-  if (!out.proxyUrl) out.proxyUrl = preset;
-  return out;
-}
-function saveAiSettings(s) {
-  try { localStorage.setItem(AI_SETTINGS_KEY, JSON.stringify({ proxyUrl: s.proxyUrl || '' })); } catch (e) { /* ignore */ }
+// 중계 서버 주소는 js/ai-config.js에서만 정함. 화면에서는 볼 수도 바꿀 수도 없음
+function aiUrl() {
+  return ((window.AI_CONFIG && window.AI_CONFIG.proxyUrl) || '').replace(/\/+$/, '');
 }
 function aiReady() {
-  return !!aiSettings().proxyUrl;
+  return !!aiUrl();
 }
+// 예전 버전의 [AI 설정]에서 이 브라우저에 저장한 서버 주소·API 키는 쓰지 않고 지움
+try { localStorage.removeItem('ai-settings'); } catch (e) { /* ignore */ }
 
 // 보고서 상태를 AI가 읽을 수 있는 글로 정리 (학생 이름 등 개인정보는 넣지 않음)
 function buildReportForAI() {
@@ -114,13 +106,13 @@ function buildReportForAI() {
 
 // 중계 서버에 요청 (보고서·질문만 보냄)
 async function aiPost(path, body) {
-  const base = aiSettings().proxyUrl.replace(/\/+$/, '');
-  if (!base) throw new Error('먼저 [AI 설정]에서 학교 AI 서버 주소를 입력하세요.');
+  const base = aiUrl();
+  if (!base) throw new Error('지금은 AI 기능을 사용할 수 없어요.');
   let res;
   try {
     res = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   } catch (e) {
-    throw new Error('AI 서버에 연결하지 못했어요. 인터넷 연결과 AI 서버 주소를 확인해 주세요.');
+    throw new Error('AI 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 시도해 주세요.');
   }
   if (!res.ok) {
     let msg = '';
@@ -233,29 +225,17 @@ function aiFeedbackHtml(fb, forReport) {
     </div>`;
 }
 
-function aiSettingsHtml() {
-  const s = aiSettings();
-  return `
-    <div class="ai-settings" id="aiSettings" ${ui.aiSettingsOpen ? '' : 'hidden'}>
-      <label class="field"><span>학교 AI 서버 주소 <small>proxy/ai-proxy-worker.js를 Cloudflare에 배포한 주소. API 키는 이 서버에만 있고 이 앱에는 넣지 않아요.</small></span>
-        <input id="aiProxy" value="${esc(s.proxyUrl)}" placeholder="https://science-ai.○○○.workers.dev"></label>
-      <div class="row-end"><button class="btn small primary" data-action="aiSaveSettings">설정 저장</button></div>
-    </div>`;
-}
-
 // 결론·보고서 화면에 넣는 AI 피드백 카드
 function aiCard(where) {
   const fb = state.result.ai;
   const busy = ui.aiBusy;
   return `
   <section class="card ai-card" id="aiCard">
-    <div class="card-head"><h3>${isFree() ? '⑤' : '④'} AI 선생님 피드백</h3>
-      <button class="btn small ghost" data-action="aiToggleSettings">AI 설정</button></div>
+    <div class="card-head"><h3>${isFree() ? '⑤' : '④'} AI 선생님 피드백</h3></div>
     <p class="muted small">실험 설계부터 측정, 결과, 성찰까지 보고서 전체를 교사의 관점에서 평가해 줘요. 버튼을 누르면 보고서 내용(이름 등 개인정보 제외)이 학교 AI 서버를 거쳐 업스테이지 Solar AI로 전송됩니다.</p>
-    ${aiSettingsHtml()}
     <div class="ai-actions">
-      <button class="btn primary" data-action="aiRequest" ${busy ? 'disabled' : ''}>${busy ? '평가하는 중… (30초~1분)' : (fb ? '↻ AI 평가 다시 받기' : '✦ AI 평가 받기')}</button>
-      ${!aiReady() ? '<span class="muted small">먼저 [AI 설정]에서 학교 AI 서버 주소를 입력하세요.</span>' : ''}
+      <button class="btn primary" data-action="aiRequest" ${busy || !aiReady() ? 'disabled' : ''}>${busy ? '평가하는 중… (30초~1분)' : (fb ? '↻ AI 평가 다시 받기' : '✦ AI 평가 받기')}</button>
+      ${!aiReady() ? '<span class="muted small">지금은 AI 평가를 사용할 수 없어요.</span>' : ''}
     </div>
     ${ui.aiError ? `<div class="alert">${esc(ui.aiError)}</div>` : ''}
     <div id="aiResult">${aiFeedbackHtml(fb, false)}</div>

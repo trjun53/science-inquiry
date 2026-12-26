@@ -234,8 +234,6 @@ aside .side { position: static; }
 /* AI 피드백 */
 .ai-card { border-color: #c7d2fe; background: linear-gradient(180deg, #f8faff, #fff 120px); }
 .ai-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
-.ai-settings { background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 10px 0; }
-.ai-settings .seg { margin-bottom: 12px; }
 .ai-overall { display: flex; gap: 14px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
 .ai-overall p { margin: 0; line-height: 1.7; }
 .ai-level { flex-shrink: 0; font-weight: 800; font-size: 14px; border-radius: 99px; padding: 4px 12px; white-space: nowrap; }

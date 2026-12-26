@@ -107,7 +107,7 @@
 1. `npx wrangler login` — Cloudflare 계정으로 로그인
 2. `npx wrangler deploy` — 중계 서버 배포. 주소(예: `https://science-ai.○○○.workers.dev`)가 나옵니다.
 3. `npx wrangler secret put UPSTAGE_API_KEY` — 업스테이지 키를 **교사가 직접** 붙여 넣습니다. 키를 파일에 적지 마세요.
-4. 2번 주소를 `js/ai-config.js`의 `proxyUrl`에 넣고 앱을 다시 배포합니다.
+4. 2번 주소를 `js/ai-config.js`의 `proxyUrl`에 넣고 앱을 다시 배포합니다. 주소는 이 파일에서만 바꿀 수 있고, 웹앱 화면에는 설정 단추가 없습니다.
 
 키를 바꿀 때는 3번만 다시 하면 됩니다. 이 저장소에는 커밋 전 검사(`.git/hooks/pre-commit`)가 있어서, API 키처럼 보이는 문자열이 들어간 파일은 커밋되지 않습니다.
 
