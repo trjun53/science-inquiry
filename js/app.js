@@ -79,7 +79,7 @@ const newState = () => ({
   meta: { level: '', grade: '', semester: '', publisher: '', std: '', group: '', unit: '', customUnit: '', standards: [], lessonNo: 0, lesson: '', customLesson: '', topic: '', name: '', date: today(), members: {} },
   expId: '',
   question: { observation: '', pre: {}, preReason: '', qIv: '', qDv: '', question: '', hypothesis: '', checks: {} },
-  design: { iv: '', ivLevels: '', dv: '', sensor: '', controls: [''], materials: '', procedure: [''], intervalSec: 1, durationSec: 60, measureMode: 'auto', manualX: '', safety: {}, safetyItems: [], safetyNote: '', appliedExp: '', textExp: '', sensorAlias: ['', ''] },
+  design: { iv: '', ivLevels: '', dv: '', sensor: '', controls: [''], materials: '', procedure: [''], intervalSec: 1, durationSec: 60, measureMode: 'auto', manualX: '', safety: {}, safetyItems: [], safetyKeys: [], safetyMore: [], safetyNote: '', appliedExp: '', textExp: '', sensorAlias: ['', ''] },
   data: { runs: [] },
   chat: [],
   result: { channel: '', channel2: '', axisRanges: {}, hidden: {}, analysis: '', facts: [], verdict: '', conclusion: '', error: '', reflection: '', wonder: [''], nextTopics: [''], ai: null },
@@ -614,7 +614,8 @@ function applyExperiment(id, quiet) {
   ui.runLabel = '';
   if (!quiet) toast(`'${e.title}' 실험으로 바꿨어요. 실험 설계가 이 실험 내용으로 채워졌어요.`);
 }
-/* 교과서 실험·대체 실험 단계 불러오기 (중학교, 고등학교). 기본은 학생이 직접 설계하고, 필요할 때만 골라서 불러옴 */
+/* 교과서 실험·대체 실험 고르기 (중학교, 고등학교). 기본은 학생이 직접 설계하고, 필요할 때만 교과서 실험을 골라 책을 보며 준비물과 과정을 적음.
+   앱에는 실험 이름과 쪽, 쓸 수 있는 센서만 있음 (준비물·과정은 저작권이 있는 책의 내용이라 넣지 않음) */
 const textExpReady = () => !isFree() && !state.meta.customUnit.trim() && !!state.meta.std && !!textExpKey(state.meta);
 function ensureTextExps(retry) {
   const key = isFree() ? '' : textExpKey(state.meta);
@@ -628,21 +629,18 @@ function currentTextExps(kind = '') {
   return textExpsOf(tb, m.lesson ? m.lessonNo : 0, kind);
 }
 const loadedTextExp = () => (state.design.textExp ? findTextExp(state.design.textExp) : null);
-const textExpMaterials = e => e.materials.join(', ');
-// 불러온 그대로가 아니라 학생이 쓰거나 고친 내용이 있는지
-function textExpEdited() {
-  const d = state.design, e = loadedTextExp(), steps = d.procedure.map(x => x.trim()).filter(Boolean);
-  if (!d.materials.trim() && !steps.length) return false;
-  return !e || d.materials.trim() !== textExpMaterials(e) || steps.join('\n') !== e.steps.join('\n');
-}
+// 준비물이나 실험 과정에 적은 내용이 있는지
+const textExpEdited = () => !!state.design.materials.trim() || state.design.procedure.some(x => x.trim());
+// 준비물·실험 과정·실험 조건은 학생이 적은 그대로 두고, 안전 점검과 센서만 이 실험에 맞춤
 function applyTextExp(e) {
   const d = state.design;
-  Object.assign(d, { materials: textExpMaterials(e), procedure: e.steps.slice(), safetyItems: expSafety(e), safety: {}, textExp: e.id });
-  // 실험 조건(변인)은 학생이 직접 정하도록 그대로 둠
+  Object.assign(d, { safetyItems: [], safetyKeys: e.safe.slice(), safetyMore: expSafetyMore(e), safety: {}, textExp: e.id });
   if (!e.sensors.length) return;
   // 책에 측정 시간이 없으면 0(멈출 때까지 측정)
   Object.assign(d, { sensor: e.sensors[0], intervalSec: e.interval || 1, durationSec: e.duration || 0 });
 }
+// 준비물과 과정을 어디에서 보는지: 지도서에만 있는 실험은 학생이 볼 수 없으므로 선생님께 안내받음
+const textExpWhere = e => (/^지도서/.test(e.src) ? `준비물과 실험 과정은 <b>${esc(e.src)}</b>에 있어요. 선생님께 안내받아 우리 모둠의 말로 적어요.` : `<b>${esc(e.src)}</b>을 펴고, 준비물과 실험 과정을 우리 모둠의 말로 적어요.`) + ' 책에 있는 안전 안내도 꼭 확인해요.';
 // 책에서 센서로 재는 실험 'used', 온도계 등을 센서로 바꿔 재는 실험 'swap', 책에는 없지만 센서로 더 재어 볼 수 있는 실험 'plus'
 const SENSOR_USE_TEXT = { swap: '로 바꿔 측정 가능', plus: '로 더 해 보기' };
 const textExpSensorTags = e => e.sensors.map(k => `<span class="les-sensor ${e.sensorUse === 'plus' ? 'plus' : ''}">${SENSOR_TYPES[k].name} 센서${SENSOR_USE_TEXT[e.sensorUse] || ''}</span>`).join('');
@@ -651,7 +649,7 @@ const textExpSensorLine = e => {
   const small = t => ` <small class="muted">${t}</small>`;
   if (e.bookWay) return `${textExpSensorTags(e)}
     <span class="way"><b>교과서 방법</b>${esc(e.bookWay)}</span>
-    <span class="way alt"><b>대안</b>${esc(e.bookProblem)} 문제가 있어요. 센서로 재려면 이렇게 해 보세요. ${esc(e.sensorNote)}</span>${small('실험 과정은 교과서 방법 그대로 불러와요. 대안은 책에는 없는 방법이니, 해 보고 싶으면 과정을 고쳐 쓰세요.')}`;
+    <span class="way alt"><b>대안</b>${esc(e.bookProblem)} 문제가 있어요. 센서로 재려면 이렇게 해 보세요. ${esc(e.sensorNote)}</span>${small('대안은 책에는 없는 방법이에요. 해 보고 싶으면 선생님과 상의한 뒤 실험 과정에 적으세요.')}`;
   return `${textExpSensorTags(e)} ${esc(e.sensorNote)}${e.sensorUse === 'plus' ? small('책에는 없는 방법이에요. 해 보고 싶으면 실험 과정에 더해 쓰세요.') : ''}`;
 };
 const TEXT_KIND = { book: '교과서 실험', alt: '대체 실험' };
@@ -659,7 +657,7 @@ function textExpListHtml() {
   const list = currentTextExps();
   if (!list.length) return '';
   const m = state.meta, where = m.lesson && !(m.customLesson || '').trim() ? '이 학습 내용' : '이 단원';
-  return `<div class="up-sec"><div class="up-label">${where}의 교과서·지도서 실험 <small>${esc(m.publisher)}에 실린 실험이에요. 실험 설계 단계에서 불러올 수 있어요.</small></div>
+  return `<div class="up-sec"><div class="up-label">${where}의 교과서·지도서 실험 <small>${esc(m.publisher)}에 실린 실험이에요. 실험 설계 단계에서 고를 수 있어요.</small></div>
       <ul class="exp-list">${list.map(e => `<li><span class="les-exp ${e.kind === 'alt' ? 'alt' : ''}">${TEXT_KIND[e.kind]}</span> ${esc(e.title)} <small>${esc(e.src)}</small>${textExpSensorTags(e)}</li>`).join('')}</ul></div>`;
 }
 // 실험 설계 단계의 ③ 실험 과정 안에 나오는 안내 상자
@@ -671,14 +669,15 @@ function textExpCard() {
   const n = { book: currentTextExps('book').length, alt: currentTextExps('alt').length };
   const e = loadedTextExp();
   if (!n.book && !n.alt && !e) return '';
-  const btn = k => (n[k] ? `<button class="btn ${k === 'alt' ? 'alt' : ''}" data-action="openTextExps" data-kind="${k}">${TEXT_KIND[k]} 단계 불러오기 <em>${n[k]}</em></button>` : '');
+  const btn = k => (n[k] ? `<button class="btn ${k === 'alt' ? 'alt' : ''}" data-action="openTextExps" data-kind="${k}">${TEXT_KIND[k]} 보기 <em>${n[k]}</em></button>` : '');
   return `<div class="exp-load" id="textExpCard">
-    <h4>실험 단계 불러오기 <small class="muted">필요할 때만</small></h4>
-    <p class="muted small">실험은 스스로 설계하는 것이 기본이에요. 도움이 필요하면 ${esc(state.meta.publisher)}에 실린 실험을 불러와 고쳐 써도 돼요. 준비물, 실험 과정, 안전 점검이 채워지고 <b>실험 조건은 직접 정해요.</b></p>
+    <h4>교과서 실험 참고하기 <small class="muted">필요할 때만</small></h4>
+    <p class="muted small">실험은 스스로 설계하는 것이 기본이에요. 도움이 필요하면 ${esc(state.meta.publisher)}에 실린 실험을 골라, <b>책을 보며 준비물과 실험 과정을 적어요.</b> 안전 점검과 센서는 고른 실험에 맞춰져요.</p>
     <div class="exp-load-btns">${btn('book')}${btn('alt')}</div>
     ${e ? `<div class="exp-loaded"><b>✓ ${esc(e.title)}</b> <span class="muted small">${esc(textExpSource(e))}</span>
+      <p>${textExpWhere(e)}</p>
       ${e.sensors.length ? `<p>${textExpSensorLine(e)}</p>` : '<p class="muted small">이 실험은 디지털 센서 없이 관찰하는 실험이에요. 관찰한 내용은 [데이터 분석] 단계에 글로 적어요.</p>'}
-      <button class="btn small ghost" data-action="clearTextExp">비우고 직접 쓰기</button></div>` : ''}
+      <button class="btn small ghost" data-action="clearTextExp">고른 실험 취소</button></div>` : ''}
   </div>`;
 }
 function openTextExps(kind) {
@@ -688,18 +687,14 @@ function openTextExps(kind) {
   document.body.insertAdjacentHTML('beforeend', `
     <div class="modal-back" id="textExpModal" role="dialog" aria-modal="true" aria-labelledby="textExpTitle">
       <div class="modal exp-modal">
-        <div class="exp-modal-head"><h3 id="textExpTitle">${TEXT_KIND[kind]} 단계 불러오기</h3><button class="icon-btn" data-action="closeTextExps" title="닫기" aria-label="닫기">✕</button></div>
-        <p class="small">${kind === 'alt' ? '교과서 실험 대신 하거나 더 해 볼 수 있다고 지도서·교과서에 실린 실험이에요.' : '교과서에 실린 실험이에요.'}${lessonLabel() ? ` · ${esc(lessonLabel())}` : ''}</p>
+        <div class="exp-modal-head"><h3 id="textExpTitle">${TEXT_KIND[kind]} 고르기</h3><button class="icon-btn" data-action="closeTextExps" title="닫기" aria-label="닫기">✕</button></div>
+        <p class="small">${kind === 'alt' ? '교과서 실험 대신 하거나 더 해 볼 수 있다고 지도서·교과서에 실린 실험이에요' : '교과서에 실린 실험이에요'}${lessonLabel() ? ` · ${esc(lessonLabel())}` : ''}. 준비물과 실험 과정은 책에서 보고 적어요.</p>
         <div class="exp-modal-list">${list.map(e => `
           <article class="exp-item">
             <h4>${esc(e.title)}</h4>
             <p class="muted small">${esc(textExpSource(e))}${e.type !== '실험' ? ` · ${e.type === '가상' ? '가상 실험(시뮬레이션)' : '모형 실험'}` : ''}${e.altOf ? ` · 교과서 실험 ‘${esc(e.altOf)}’ 대신` : ''}</p>
             ${e.sensors.length ? `<p class="small">${textExpSensorLine(e)}</p>` : ''}
-            <p class="small">${esc(e.goal)}</p>
-            <details><summary>준비물과 실험 과정 ${e.steps.length}단계 미리 보기</summary>
-              ${e.materials.length ? `<p class="small"><b>준비물</b> ${esc(textExpMaterials(e))}</p>` : ''}
-              <ol>${e.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></details>
-            <button class="btn small primary" data-action="loadTextExp" data-id="${esc(e.id)}">이 실험 불러오기</button>
+            <button class="btn small primary" data-action="loadTextExp" data-id="${esc(e.id)}">이 실험으로 하기</button>
           </article>`).join('')}</div>
       </div>
     </div>`);
@@ -878,7 +873,7 @@ function dynList(arrPath, placeholder, numbered, addLabel = '+ 추가', multi = 
 
 /* 2. 실험 설계 및 준비 */
 // 안전 수칙 [{ k: 체크를 저장하는 이름, t: 문장 }]
-// 실험을 불러왔으면 그 실험의 수칙, 직접 설계하면 차시·센서·적은 내용에 맞는 수칙 (js/safety.js)
+// 실험 템플릿이면 그 실험의 수칙, 교과서 실험을 골랐으면 그 실험에 필요한 수칙, 직접 설계하면 차시에 맞는 수칙. 뒤의 둘은 센서와 적은 내용에 맞는 수칙도 더함 (js/safety.js)
 function safetyList() {
   const d = state.design, m = state.meta, info = isFree() ? null : unitInfo();
   if (d.safetyItems && d.safetyItems.length) return d.safetyItems.map((t, i) => ({ k: 's' + i, t }));
@@ -887,9 +882,11 @@ function safetyList() {
   const suggest = examples.length ? examples[0].sensors[0] : info && isElem() && title ? lessonSensors(info.std, title)[0] : '';
   const typed = [state.question.question, d.iv, d.ivLevels, d.dv, ...(d.controls || []), d.materials, ...(d.procedure || [])];
   if (isFree()) typed.push(state.free.topic, ...(state.free.materials || []).map(x => x.name));
+  const text = typed.filter(Boolean).join('\n');
+  if (d.textExp) return [...pickSafety({ keys: d.safetyKeys, exp: true, sensor: [d.sensor].filter(Boolean), text }), ...(d.safetyMore || []).map((t, i) => ({ k: 'm' + i, t }))];
   // 이 차시의 교과서 실험: 제목만으로 안전 수칙을 고르기 어려울 때 씀
   const tb = info && isSecondary(m) && title ? currentTextbook() : null, les = tb && lessonsFor(tb).find(l => l.title === title);
-  return pickSafety({ std: info ? info.std : '', title, exps: les ? textExpsOf(tb, les.no) : [], sensor: d.sensor, suggest, examples: examples.map(e => e.q), text: typed.filter(Boolean).join('\n'),
+  return pickSafety({ std: info ? info.std : '', title, exps: les ? textExpsOf(tb, les.no) : [], sensor: d.sensor, suggest, examples: examples.map(e => e.q), text,
     elem: isFree() ? /초등/.test(state.free.grade || '') : isElem() });
 }
 const checkedSafety = () => safetyList().filter(x => state.design.safety[x.k]).map(x => x.t);
@@ -939,7 +936,7 @@ function viewDesign() {
     <aside>
       <section class="card side">
         <h3>④ 안전 점검</h3>
-        <p class="muted small">${d.safetyItems.length ? '이 실험에서 꼭 지켜야 할 안전 수칙이에요. 확인하면 체크하세요.' : `${isFree() ? '내 탐구와' : '고른 수업 내용과'} 센서에 맞춘 안전 수칙이에요. 준비물과 실험 과정을 적으면 필요한 수칙이 더 나타나요. 확인하면 체크하세요.`}</p>
+        <p class="muted small">${d.safetyItems.length ? '이 실험에서 꼭 지켜야 할 안전 수칙이에요. 확인하면 체크하세요.' : `${isFree() ? '내 탐구와' : d.textExp ? '고른 실험과' : '고른 수업 내용과'} 센서에 맞춘 안전 수칙이에요. 준비물과 실험 과정을 적으면 필요한 수칙이 더 나타나요. 확인하면 체크하세요.`}</p>
         <div class="checklist" id="safetyChecks">${safetyChecks()}</div>
         ${field('그 밖의 유의사항', 'design.safetyNote', { textarea: true, rows: 2 })}
       </section>
@@ -2463,17 +2460,16 @@ const actions = {
   pickExperiment: el => { applyExperiment(el.dataset.exp); save(); render(); },
   openTextExps: el => openTextExps(el.dataset.kind),
   closeTextExps: () => { const b = $('#textExpModal'); if (b) b.remove(); },
-  loadTextExp: async el => {
+  loadTextExp: el => {
     const e = findTextExp(el.dataset.id);
     if (!e) return;
-    if (textExpEdited() && !(await askConfirm(`지금 적어 둔 준비물, 실험 과정, 안전 점검이 ‘${e.title}’ 실험 내용으로 바뀌어요.`, { title: '실험 단계를 불러올까요?', ok: '불러오기' }))) return;
     applyTextExp(e);
     actions.closeTextExps(); save(); render();
-    toast(`‘${e.title}’ 실험 단계를 불러왔어요. 우리 모둠에 맞게 고쳐 써 보세요.`);
+    toast(`‘${e.title}’ 실험을 골랐어요. 책을 보며 준비물과 실험 과정을 적어 보세요.`);
   },
-  clearTextExp: async () => {
-    if (textExpEdited() && !(await askConfirm('불러온 뒤 고쳐 쓴 내용까지 준비물, 실험 과정, 안전 점검이 모두 지워져요.', { title: '비우고 직접 쓸까요?', ok: '비우기', danger: true }))) return;
-    Object.assign(state.design, { materials: '', procedure: [''], safetyItems: [], safety: {}, textExp: '' });
+  // 학생이 적은 준비물과 과정은 그대로 두고, 이 실험의 안전 수칙만 거둠
+  clearTextExp: () => {
+    Object.assign(state.design, { safetyItems: [], safetyKeys: [], safetyMore: [], safety: {}, textExp: '' });
     save(); render();
   },
   retryTextExps: () => { ensureTextExps(true); render(); },

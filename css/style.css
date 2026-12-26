@@ -624,6 +624,7 @@ table.stats td:first-child, table.stats th:first-child { text-align: left; }
 .track-title { font-size: 21px; letter-spacing: -.3px; }
 .track-sub { color: var(--ink2); font-size: 14.5px; line-height: 1.6; }
 .track-steps { margin: 6px 0 4px; padding: 12px 14px 12px 36px; background: #f8fafc; border-radius: 12px; width: 100%; font-size: 13.5px; color: var(--ink2); display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; row-gap: 3px; }
+.track-steps[start="0"] li:first-child { grid-column: 1 / -1; } /* 자유 탐구: 0단계만 첫 줄에 */
 .track-go { margin-top: auto; align-self: flex-end; font-weight: 800; font-size: 15px; }
 .track-card.curriculum .track-go { color: #1d4ed8; }
 .track-card.free .track-go { color: #0f766e; }

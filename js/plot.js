@@ -101,7 +101,8 @@ function drawPlot(canvas, series, opts = {}) {
       return { lo: fixed.min, hi: fixed.max, step: T.step, ticks: T.ticks.filter(v => v >= fixed.min - eps && v <= fixed.max + eps), fixed: true };
     }
     const yr = hi - lo || Math.abs(hi) * 0.1 || 1;
-    return niceTicks(lo - yr * 0.05, hi + yr * 0.05, nY);
+    // 값이 모두 0 이상이면(빛의 세기, 거리 등) 축이 음수로 내려가지 않게 함
+    return niceTicks(lo >= 0 ? Math.max(0, lo - yr * 0.05) : lo - yr * 0.05, hi + yr * 0.05, nY);
   };
   const Y = yTicks(rng.left, opts.yRange);
   const Y2 = dual && isFinite(rng.right[0]) ? yTicks(rng.right, opts.y2Range) : null;

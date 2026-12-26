@@ -1,13 +1,15 @@
-// 교과서 실험·대체 실험 단계 불러오기 (중학교 과학, 고등학교 공통·일반 선택·진로 선택 과목)
+// 교과서 실험·대체 실험 찾기 (중학교 과학, 고등학교 공통·일반 선택·진로 선택 과목)
+// - 실험 이름과 실린 쪽, 쓸 수 있는 센서만 있음. 목표·준비물·과정·안전 안내는 교과서에서 보도록 넣지 않음
 // - 실험 자료: js/experiments-m1.js ~ m3.js, experiments-is1.js·is2.js(통합과학), experiments-ex1.js·ex2.js(과학탐구실험), 고2 과목은 아래 TEXT_EXP_SUBJECTS의 이름
-//   (source/build-text-experiments.py로 자동 생성). 용량이 커서 그 학년·과목을 고를 때만 불러옴
-// - 교과서·지도서에 실제로 실린 실험만 있음. 실험이 없는 학습 내용에는 불러오기 단추가 나타나지 않음
+//   (source/build-text-experiments.py로 자동 생성). 그 학년·과목을 고를 때만 불러옴
+// - 교과서·지도서에 실제로 실린 실험만 있음. 실험이 없는 학습 내용에는 단추가 나타나지 않음
 const TEXT_EXPS = {};       // { m1: [실험, …], … } — 자료 파일이 addTextExps()로 채움
 const textExpState = {};    // { m1: 'loading' | 'ok' | 'fail' }
-const TEXT_EXP_FIELDS = ['id', 'kind', 'label', 'type', 'title', 'std', 'pub', 'lessons', 'altOf', 'src', 'goal', 'materials', 'steps', 'safety', 'sensorUse', 'sensors', 'sensorNote', 'interval', 'duration',
+// hazard: 그 실험에 나오는 위험, safe: 그 실험을 골랐을 때 보여 줄 안전 수칙 (둘 다 js/safety.js의 수칙 이름, 빈칸으로 구분)
+const TEXT_EXP_FIELDS = ['id', 'kind', 'label', 'type', 'title', 'std', 'pub', 'lessons', 'altOf', 'src', 'hazard', 'safe', 'sensorUse', 'sensors', 'sensorNote', 'interval', 'duration',
   'bookWay', 'bookProblem']; // 마지막 둘은 센서로 더 해 보기(plus)에서 책의 방법으로는 위험하거나 재기 어려워 대안을 제시할 때만: 교과서 방법, 문제
 function addTextExps(key, rows) {
-  TEXT_EXPS[key] = rows.map(r => Object.fromEntries(TEXT_EXP_FIELDS.map((f, i) => [f, r[i]])));
+  TEXT_EXPS[key] = rows.map(r => Object.fromEntries(TEXT_EXP_FIELDS.map((f, i) => [f, r[i]]))).map(e => ({ ...e, hazard: e.hazard.split(' ').filter(Boolean), safe: e.safe.split(' ').filter(Boolean) }));
 }
 const TEXT_EXP_SUBJECTS = { // 실험 자료가 있는 고등학교 과목
   '통합과학1': 'is1', '통합과학2': 'is2', '과학탐구실험1': 'ex1', '과학탐구실험2': 'ex2',
